@@ -3266,3 +3266,10 @@ body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-top,
 body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-tuner {
   grid-column: 1;
 }
+
+/* Play through keys: briefly highlight the group the sidebar just jumped to */
+#splList .spl-g.spl-jump {
+  outline: 2px solid var(--soultrane-teal, #1F7F86);
+  background: rgba(111, 201, 210, .22);
+  box-shadow: 0 0 0 3px rgba(111, 201, 210, .3);
+}

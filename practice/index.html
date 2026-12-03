@@ -16,7 +16,7 @@
 <aside class="select-col" id="selectCol" aria-label="Key, pattern and settings">
     <div class="spl-tabs" role="tablist" aria-label="Side panel">
       <button type="button" role="tab" id="splTabSet" class="spl-tab on" aria-selected="true" title="Choose what to practise: scales and patterns, chords, progressions or long tones">Practise</button>
-      <button type="button" role="tab" id="splTabList" class="spl-tab" aria-selected="false" title="Your saved scales, one at a time: pick a scale type and you’ll see its keys, like the sections of a song. Play runs just that scale.">My scales <span id="splCount" class="spl-count"></span></button>
+      <button type="button" role="tab" id="splTabList" class="spl-tab" aria-selected="false" title="The scale you’ve chosen: its keys, like the sections of a song. Play through keys fills this list in play order. Play runs just that scale.">Scale chosen <span id="splCount" class="spl-count"></span></button>
       <button type="button" role="tab" id="splTabPrefs" class="spl-tab" aria-selected="false" title="Drums, metronome, sound, the stave, keyboard help and credits">Settings</button>
     </div>
     <section class="spl-panel" id="splPanel" hidden aria-label="Scales">
@@ -592,6 +592,11 @@
     var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
     set(saved ? saved === 'hidden' : window.innerWidth < 1100, false);
     btn.addEventListener('click', function () { set(!b.classList.contains('side-collapsed'), true); btn.blur(); });
+    window.__sidePanel = {
+      open: function () { set(false, true); },
+      close: function () { set(true, true); },
+      isOpen: function () { return !b.classList.contains('side-collapsed'); }
+    };
   })();
 </script>
 <dialog id="chordHelp" class="lp-help" aria-labelledby="chHelpTitle">
@@ -652,12 +657,12 @@
     <ul>
       <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
       <li><b>Tempo</b>, <b>Rhythm</b>, <b>Count-in</b> and <b>Metronome</b> sit above the stave. <b>Repeat</b> plays once, repeats the exercise or loops it continuously.</li>
-      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths).</li>
+      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). Choosing more than one key opens the <b>Scale chosen</b> tab, with those keys ticked in play order (the rest stay in the list, unticked).</li>
       <li>To loop a tricky bit: <b>Set loop start</b>, click a note on the stave, then <b>Set loop end</b> and click another.</li>
     </ul>
     <h3>Scale play list</h3>
     <ul>
-      <li>Set up a scale, choose <b>Just this key</b>, <b>All 12 in 4ths</b> (C F B♭…), <b>All 12 in 5ths</b> (C G D…), chromatic up or down, or <b>random</b>, then press <b>＋ Add to scale play list</b>. Presets add ready-made groups (major in 4ths or 5ths, major in fourths, diminished, dorian in thirds, blues warm-up).</li>
+      <li>Set up a scale, choose <b>Just this key</b>, <b>All 12 in 4ths</b> (C F B♭…), <b>All 12 in 5ths</b> (C G D…), chromatic up or down, or <b>random</b>, then press <b>＋ Add this scale</b>. Presets add ready-made groups (major in 4ths or 5ths, major in fourths, diminished, dorian in thirds, blues warm-up). <b>Play through keys</b> also fills the <b>Scale chosen</b> tab (it updates the current scale in place, rather than adding a duplicate).</li>
       <li>Each group has a header (scale, pattern, tempo, how many times to play each key, and the direction) and <b>one row per key</b>. Untick a key to skip it; the header box ticks or unticks the whole group. Drag a key (or use <b>↑ ↓</b>) to change the order inside the group; drag a header to move the whole group. Changing the direction (4ths / 5ths / chromatic / random) re-orders the keys — you’ll be asked first if you have already dragged them. Random has a <b>reshuffle</b> button and an option to shuffle again each time the list loops.</li>
       <li><b>▶ Play list</b> plays the ticked keys in the order shown (a count-in before each new key); the key playing is lit. <b>◀ Prev</b> / <b>Next ▶</b> step one key; <b>Loop list</b> starts again at the end. Space or ■ stops.</li>
       <li>The list is kept in this browser; <b>Export</b> / <b>Import</b> save it as a small .json file. Older lists that used “N keys round the cycle” on one row are opened as groups automatically.</li>
@@ -712,7 +717,7 @@ window.__helpSteps = [
   { el: () => document.getElementById('scalesCard'), t: 'Scale, key and pattern', x: 'Pick the scale, the key (written for tenor) and a pattern. ＋ Add to scale play list keeps this set-up in your list.' },
   { el: () => document.getElementById('tempo').closest('.ctl') || document.getElementById('tempo'), t: 'Tempo and feel', x: 'Tempo, rhythm, count-in, metronome and Play through keys live here, above the stave.' },
   { el: () => document.getElementById('playBtn'), t: 'Play', x: 'Plays what is on the stave, lighting each note (Space does the same).' },
-  { el: () => document.getElementById('splTabList'), t: 'Scale play list', x: 'Add a scale as a group with one row per key. Tick the keys you want, drag to reorder, choose 4ths, 5ths, chromatic or random, then play them in order.' },
+  { el: () => document.getElementById('splTabList'), t: 'Scale chosen', x: 'The scale you’ve chosen, with one row per key. Play through keys fills this list in play order. Tick the keys you want, drag to reorder, or choose 4ths, 5ths, chromatic or random, then play them in order.' },
   { el: () => document.querySelector('#modeSeg [data-v="longtones"]'), t: 'Long tones', x: 'Hold each note for a set time, with a countdown ring, an optional drone, and — when the microphone is available — a pitch and volume trace plus a short steadiness report.' },
   { el: () => document.getElementById('modeSeg'), t: 'Practice log', x: 'Whatever you play to the end is logged automatically. Open the Log tab in the top bar to see days, weekly totals and your notes.' },
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },

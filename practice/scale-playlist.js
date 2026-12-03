@@ -155,6 +155,84 @@
     const form = st.key.mode === 'minor' ? st.minorForm : st.key.mode === 'dim' ? st.dimForm : null;
     return cleanGroup({ key: start, start, form, pattern: st.pattern, tempo: st.tempo, upDown: st.upDown, reps: 1, dir, keys: makeKeys(start, dir, n) });
   }
+  function thruDirId() {
+    const chrom = window.__keyWheel && window.__keyWheel.order() === 'chrom';
+    if (st.thruRandom) return 'random';
+    if (chrom) return st.thruDir === 'flats' ? 'chrom-down' : 'chrom-up';
+    return st.thruDir === 'flats' ? 'fourths' : 'fifths';
+  }
+  function applyThruRange(opts) {
+    const jump = !!(opts && opts.jump);
+    if (!st.key || st.mode !== 'scales' || st.thruKeys < 2) return null;
+    const start = $('keySel') && $('keySel').value;
+    if (!start) return null;
+    const dir = DIRS.includes(thruDirId()) ? thruDirId() : 'fourths';
+    const list = (S.thruKeyList ? S.thruKeyList(st.thruKeys) : []);
+    const wanted = list.map((sg) => sg.value).filter(Boolean);
+    if (!wanted.length) return null;
+    const mode = start.split(':')[0];
+    const form = st.key.mode === 'minor' ? st.minorForm : st.key.mode === 'dim' ? st.dimForm : null;
+    const pat = patOk(st.pattern) ? st.pattern : 'straight';
+    const hits = items.filter((g) => g.kind !== 'longtones' && g.mode === mode && g.pattern === pat && (form == null || g.form === form));
+    let g = hits[0] || null;
+    const byKey = new Map();
+    if (g) g.keys.forEach((k) => { if (k && k.key && !byKey.has(k.key)) byKey.set(k.key, k); });
+    const row = (v, on) => {
+      const old = byKey.get(v);
+      if (old) return { ...old, on: !!on };
+      return { id: uid(), on: !!on, key: v, tempo: null, reps: (g && g.reps) || 1 };
+    };
+    const seen = new Set();
+    const keys = [];
+    wanted.forEach((v) => { if (!seen.has(v)) { keys.push(row(v, true)); seen.add(v); } });
+    const restDir = dir === 'random' ? 'fourths' : dir;
+    makeKeys(start, restDir, nKeysFor(mode)).forEach((k) => {
+      if (!seen.has(k.key)) { keys.push(row(k.key, false)); seen.add(k.key); }
+    });
+    if (g) {
+      g.start = start;
+      g.dir = dir;
+      g.form = form;
+      g.pattern = pat;
+      if (st.tempo) g.tempo = st.tempo;
+      g.upDown = st.upDown !== false;
+      g.keys = keys;
+      g.customOrder = false;
+      g.on = true;
+      g.open = true;
+      activeId = g.id;
+    } else {
+      g = cleanGroup({ start, form, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir, keys, customOrder: false });
+      if (!g) return null;
+      g.keys = keys.map(cleanKey).filter(Boolean);
+      items.push(g);
+      activeId = g.id;
+      g.open = true;
+    }
+    save();
+    render();
+    if (jump) showChosen();
+    return g;
+  }
+  function showChosen() {
+    if (window.__sidePanel && window.__sidePanel.open) window.__sidePanel.open();
+    tab(true);
+    const g = items[activeIndex()];
+    if (g) g.open = true;
+    render();
+    requestAnimationFrame(() => {
+      const el = list && list.querySelector('.spl-g');
+      if (!el) return;
+      el.classList.add('spl-jump');
+      const panel = $('splPanel') || $('selectCol');
+      if (panel) {
+        const er = el.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+        if (er.top < pr.top || er.bottom > pr.bottom) el.scrollIntoView({ block: 'nearest' });
+      }
+      clearTimeout(showChosen._t);
+      showChosen._t = setTimeout(() => { el.classList.remove('spl-jump'); }, 1800);
+    });
+  }
   function add(it, quiet) {
     const g = it && it.kind === 'longtones' ? cleanLong(it) : (it && (it.kind === 'group' || it.keys || it.key) ? cleanGroup(it) : null);
     if (!g) { note('Choose a scale first (Single note can’t go in the list)'); return; }
@@ -228,7 +306,7 @@
       const z = document.createElement('option'); z.value = ''; z.textContent = 'Choose a scale type…';
       sel.appendChild(z);
     } else {
-      const yours = document.createElement('optgroup'); yours.label = 'Your scales';
+      const yours = document.createElement('optgroup'); yours.label = 'Scale chosen';
       items.forEach((g) => {
         const o = document.createElement('option'); o.value = 'g:' + g.id; o.textContent = typeLabel(g);
         yours.appendChild(o);
@@ -294,7 +372,7 @@
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <button type="button" class="spl-ib spl-fold ib" data-a="fold" title="${g.open ? 'Hide the keys of this group' : 'Show the keys of this group'}">${fold}</button>
         <input type="checkbox" data-a="gon" ${nOn && g.on !== false ? 'checked' : ''} ${mixed ? 'data-mixed="1"' : ''} title="Tick or untick every key in this group">
-        <span class="spl-name" data-a="gpick" title="${esc(groupTitle(g))}: ${esc(names)}">${esc(groupTitle(g))}</span>
+        <span class="spl-name" data-a="gpick" title="${esc(typeLabel(g))}: ${esc(names)}">${esc(typeLabel(g))}</span>
         <button type="button" class="spl-ib ib" data-a="gup" title="Move this group up"${gi === 0 ? ' disabled' : ''}>↑</button>
         <button type="button" class="spl-ib ib" data-a="gdown" title="Move this group down"${gi === items.length - 1 ? ' disabled' : ''}>↓</button>
         <button type="button" class="spl-ib ib" data-a="gset" title="Replace this group’s scale, pattern and tempo with the settings on the Practise tab (the keys stay as they are)">⟳</button>
@@ -374,7 +452,7 @@
     if (act === 'fold') { g.open = !g.open; save(); render(); }
     else if (act === 'gup' && gi > 0) moveGroup(gi, gi - 1);
     else if (act === 'gdown' && gi < items.length - 1) moveGroup(gi, gi + 2);
-    else if (act === 'gdel') { if (!window.confirm(`Remove “${groupTitle(g)}” from your scales?`)) return; if (P.on && queue()[P.qi] && queue()[P.qi].gi === gi) stopList('Stopped (scale removed)'); items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; save(); render(); }
+    else if (act === 'gdel') { if (!window.confirm(`Remove “${groupTitle(g)}” from Scale chosen?`)) return; if (P.on && queue()[P.qi] && queue()[P.qi].gi === gi) stopList('Stopped (scale removed)'); items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; save(); render(); }
     else if (act === 'gset') { const c = currentGroup('just'); if (!c) { note('Choose a scale on the Practise tab first'); return; } g.mode = c.mode; g.form = c.form; g.pattern = c.pattern; g.tempo = c.tempo; g.upDown = c.upDown; save(); render(); note(`Group is now “${groupTitle(g)}”`); }
     else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
     else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
@@ -384,7 +462,7 @@
     else if (act === 'down' && ki >= 0 && ki < kids(g).length - 1) moveChild(g, ki, ki + 2);
     else if (act === 'del' && ki >= 0) {
       const arr = kids(g);
-      if (arr.length <= 1) { if (!window.confirm(`Remove “${groupTitle(g)}” from your scales?`)) return; items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; }
+      if (arr.length <= 1) { if (!window.confirm(`Remove “${groupTitle(g)}” from Scale chosen?`)) return; items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; }
       else arr.splice(ki, 1);
       if (g.kind !== 'longtones') g.customOrder = true;
       save(); render();
@@ -633,6 +711,6 @@
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
-    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps,
+    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen,
   };
 })();

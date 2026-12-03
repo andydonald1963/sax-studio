@@ -1399,7 +1399,7 @@
     for (let n = 1; n <= 12; n++) if (thruPosPc(n) === majPc) return n;
     return 1;
   }
-  function syncThru() {
+  function syncThru(how) {
     const f = $('thruFrom'), t = $('thruTo'); if (!f) return;
     const k = state.key || { mode: 'major', letter: 0, acc: 0 };
     const opts = [];
@@ -1420,6 +1420,9 @@
     if (d.value !== state.thruDir) d.value = state.thruDir;
     f.closest('.thru-ctl').classList.toggle('thru-on', state.thruKeys > 1);
     if (window.__keyWheel) window.__keyWheel.render();
+    if (how && how.jump && state.mode === 'scales' && state.thruKeys > 1 && window.__spl && window.__spl.applyThruRange) {
+      window.__spl.applyThruRange({ jump: true });
+    }
   }
   function thruKeyList(n) {
     const k0 = state.key, step = wheelStep();
@@ -1714,20 +1717,20 @@
     const pc = mod(thruPosPc(n) + (modeInfo(k0).ring === 'minor' ? 9 : 0), 12);
     const c = keyChoice(k0.mode, pc);
     if (c && c.value !== $('keySel').value) { stopPlayback(); $('keySel').value = c.value; applyKeyValue(c.value); }
-    syncThru();
+    syncThru({ jump: true });
   });
   $('thruTo').addEventListener('change', (e) => {
     stopPlayback(); clearLoop();
     state.thruKeys = mod(+e.target.value - +$('thruFrom').value, 12) + 1; saveThru();
-    syncThru(); refreshAll();
+    syncThru({ jump: true }); refreshAll();
   });
-  $('kwOrderSeg').addEventListener('click', () => setTimeout(syncThru, 0));
+  $('kwOrderSeg').addEventListener('click', () => setTimeout(() => syncThru({ jump: true }), 0));
   try { if (localStorage.getItem('saxStudio.thruDir') === 'flats') state.thruDir = 'flats'; } catch (e) { /* storage blocked */ }
   $('thruDir').addEventListener('change', (e) => {
     stopPlayback();
     state.thruDir = e.target.value === 'flats' ? 'flats' : 'sharps';
     try { localStorage.setItem('saxStudio.thruDir', state.thruDir); } catch (err) { /* storage blocked */ }
-    syncThru();
+    syncThru({ jump: true });
   });
   try { state.thruRandom = localStorage.getItem('saxStudio.thruRandom') === '1'; state.thruPause = Math.min(2, Math.max(0, +(localStorage.getItem('saxStudio.thruPause') || 0))); } catch (e) { /* storage blocked */ }
   $('thruRandom').checked = state.thruRandom; $('thruPause').value = String(state.thruPause);
@@ -4429,7 +4432,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, syncThru, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
+    applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
