@@ -2628,6 +2628,102 @@
     if (state.progSax === 'guide') return 'Guide tones are the 3rd and 7th of each chord. Together they tell you the quality of the chord \u2014 whether it is major, minor or dominant \u2014 and they often move by a step into the next chord. That stepwise path is why they are a good first way to hear, and then to play, the changes.';
     return 'Chord tones are the 1st, 3rd, 5th and 7th of each chord \u2014 the full shape of the chord, played up and down. Once the guide tones feel settled, these four notes spell out every chord completely.';
   }
+
+  const Ehtml = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  function chordScaleTableHTML() {
+    return '<h3>Which scale fits which chord</h3>'
+      + '<p>These are the usual first choices. The names are modes of the major scale, unless noted. The chord’s 3rd and 7th still come first: the scale fills the space between them.</p>'
+      + '<table class="ch-tab tip-scales"><tr><th>Chord</th><th>Scale that fits</th><th>In plain English</th></tr>'
+      + '<tr><td>m7 (ii, vi)</td><td>Dorian</td><td>The minor scale with a raised 6th. On a ii chord it is simply the parent major scale, starting on the 2nd degree.</td></tr>'
+      + '<tr><td>7 (V, or a blues I7/IV7)</td><td>Mixolydian</td><td>The major scale with a flattened 7th — the same as the chord’s own 7th.</td></tr>'
+      + '<tr><td>maj7 (I, IV)</td><td>Ionian, or Lydian</td><td>Ionian is the ordinary major scale. Lydian (major with a raised 4th) is a brighter colour, and a safe choice on IV, where the natural 4th can rub against the chord’s 3rd.</td></tr>'
+      + '<tr><td>m7♭5 (the half-diminished, often vii or a minor ii)</td><td>Locrian, or Locrian ♮2</td><td>Locrian is the major scale starting on the 7th. Many players prefer Locrian with a natural 2nd (Locrian ♮2), which is a little smoother over the chord.</td></tr>'
+      + '<tr><td>7♭9, 7alt, 7♯9 (an altered V)</td><td>Altered, or half-whole diminished</td><td>The altered scale is the melodic minor starting a half-step above the root; it carries the flattened and raised 9ths and 5ths. Half-whole diminished also fits a 7♭9 / 7♯9.</td></tr>'
+      + '</table>';
+  }
+  function guideToneHTML(k) {
+    // a concrete ii–V–I in the written key when we have one, plus the C example everyone meets first
+    const inC = 'In written C major the chords are Dm7 – G7 – Cmaj7. The 3rd and 7th are F and C, then B and F, then E and B. Notice the smooth steps: C moves down to B, F stays and then moves down to E, and B stays. That is the classic guide-tone path.';
+    let extra = '';
+    if (k && k.mode === 'major') {
+      try {
+        const ii = degChord(k, 1, 'm7'), V = degChord(k, 4, 'dom7'), I = degChord(k, 0, 'maj7');
+        const tones = (c) => chordTones(c.root, c.q);
+        const pair = (c) => { const t = tones(c); const third = t[1], sev = t.find((x) => [9, 10, 11].includes(x.semis)) || t[2]; return spName(third) + ' and ' + spName(sev); };
+        if (!(k.letter === 0 && k.acc === 0)) {
+          extra = ' In this written key, ' + Ehtml(jazzSym(ii.root, ii.q)) + ' – ' + Ehtml(jazzSym(V.root, V.q)) + ' – ' + Ehtml(jazzSym(I.root, I.q))
+            + ' has the guide tones ' + Ehtml(pair(ii)) + ', then ' + Ehtml(pair(V)) + ', then ' + Ehtml(pair(I)) + '.';
+        }
+      } catch (err) { extra = ''; }
+    }
+    return '<h3>How the 3rd and 7th move in a ii–V–I</h3>'
+      + '<p>The 3rd and 7th of each chord are the <b>guide tones</b>: together they tell you whether the chord is major, minor or dominant, and they often move by a single step into the next chord. That stepwise path is why they are a good first way to hear, and then to play, the changes.</p>'
+      + '<p>' + inC + extra + '</p>';
+  }
+  function scalesHelpHTML() {
+    return '<h2 id="phTitle">Scales and patterns</h2>'
+      + '<p class="ch-lead">A scale is the set of notes that belong to a key. A pattern — thirds, 1–2–3–5, triads, 7th arpeggios — is a way of moving through those notes, so you learn the key as a shape, not only as a ladder from the root.</p>'
+      + '<h3>Why this helps your improvising</h3>'
+      + '<p>Improvising is mostly choosing notes that fit the chord that is sounding. If you know the scale that matches the chord, and you can start it from any degree, you have a path through the changes. Patterns teach you to leave the root and still land on chord tones (the 1st, 3rd, 5th and 7th).</p>'
+      + chordScaleTableHTML()
+      + '<p>The key wheel follows the same idea: jazz tunes often move in 4ths (adding flats: C, F, B♭…). A ii–V–I is three steps that way around the circle. Press <b>Why?</b> on the wheel for more on that.</p>'
+      + '<h3>How to practise</h3>'
+      + '<ul class="tip-list">'
+      + '<li>Start slowly with a metronome, one key, until the notes are even and in time. Then nudge the tempo up a little. Speed that is not steady is just a blur.</li>'
+      + '<li>Accent the first note of each group (or beats 2 and 4) so the pattern has a pulse, not a stream of equal notes.</li>'
+      + '<li>Interleave: a few minutes on one key, then a different key or a different pattern, then back. Short bursts with a brief rest beat grinding the same line for half an hour.</li>'
+      + '<li>Sing a short phrase, then play it. If you can sing it, you can hear it — and you will play it more in tune.</li>'
+      + '</ul>'
+      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Only practising the scale up and down from the root, then freezing when a phrase has to start on the 3rd or the 5th. Start from different degrees, and play the pattern over a progression so you hear which notes are the chord tones.</p></div>'
+      + '<p class="ch-foot">Press Esc or click outside to close.</p>';
+  }
+  function ltHelpHTML() {
+    return '<h2 id="phTitle">Long tones</h2>'
+      + '<p class="ch-lead">A long tone is one note, held steadily, then a short rest, then the next note. It is the simplest way to train a focused sound, steady pitch and supported air — the thing people hear first, before any pattern.</p>'
+      + '<h3>Why this helps your sound</h3>'
+      + '<p>A tenor that is in tune, with a centred tone, makes every scale and solo sit better. Long tones also open the way to <b>overtones</b> (fingering a low note and letting a higher harmonic speak): the same air and voicing that make a long tone sit also make overtones speak, and overtones in turn feed back into a fuller sound on ordinary notes. The optional swell (messa di voce) trains control of quiet and loud on one breath.</p>'
+      + '<h3>On tenor, in particular</h3>'
+      + '<p>Support the air from the body; do not bite the mouthpiece or blow harder to “fix” a thin note. Use the drone (a quiet concert-pitch reference) and the tuner together: the drone is what you blend with, the tuner is a check. On many tenors some mid-range notes (around written D and E, especially) can sit a little sharp, and the lowest notes can wander sharp or flat depending on the horn, the reed and how you voice them. Treat that as a tendency to listen for, not a rule, and adjust with air and voicing first, mouthpiece position second.</p>'
+      + '<h3>How to practise</h3>'
+      + '<ul class="tip-list">'
+      + '<li>Start around eight seconds, not thirty. A steady eight seconds with a rest is worth more than a long, fading blast.</li>'
+      + '<li>Tick the drone and, when the microphone is available, watch the traces. Aim to stay inside the shaded band; if you drift, reset the air rather than squeezing the embouchure.</li>'
+      + '<li>Work in short sets (a handful of notes, a short break, then another set, perhaps in a different register). Interleaving and brief rests beat one exhausted half-hour.</li>'
+      + '<li>Once a mid-range note is steady, try the same note as an overtone from a lower fingering, and compare the two sounds.</li>'
+      + '</ul>'
+      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Blowing harder when a note is sharp or thin, which often makes it worse. Relax, support the air, and listen to the drone. The tuner is a check, not a target to chase by force.</p></div>'
+      + '<p class="ch-foot">Press Esc or click outside to close.</p>';
+  }
+  function wheelHelpHTML() {
+    return '<h2 id="phTitle">The circle of fifths</h2>'
+      + '<p class="ch-lead">This wheel is the circle of fifths. The outer ring is major keys; the inner ring is their relative minors (the same key signature, starting a 6th up — C major and A minor share a ring position).</p>'
+      + '<h3>What the two directions mean</h3>'
+      + '<p>Clockwise, each key adds a sharp: C, G, D, A… (up a 5th). Anticlockwise, each key adds a flat: C, F, B♭, E♭… (up a 4th, or down a 5th). That anticlockwise path is the <b>cycle of 4ths</b>, and it is the way jazz tunes usually move.</p>'
+      + '<h3>Why this helps your improvising</h3>'
+      + '<p>A ii–V–I is three steps anticlockwise around the circle: in written C, that is D minor, G7, C. The next key in a modulation is often a 4th up as well (C to F, F to B♭). If you practise scales and patterns <b>adding flats</b> on this wheel, you are practising in the order tunes actually go, not only in an alphabetical list of keys.</p>'
+      + '<h3>How to practise</h3>'
+      + '<ul class="tip-list">'
+      + '<li>Pick a scale or pattern, then use <b>Play through keys</b> adding flats (C, F, B♭…). Start with a short range, then widen it.</li>'
+      + '<li>At each key, name the ii–V–I (and, if you like, the I–vi–ii–V turnaround) before you play. Click a key on the wheel to jump there.</li>'
+      + '<li>In Progressions, change the written key and watch the wheel: you are still looking at the same circle, just from a different starting point.</li>'
+      + '</ul>'
+      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Treating the wheel as only a key-signature chart (“how many sharps does E have?”) and never noticing that the next chord in a tune is usually a step next door on the same circle.</p></div>'
+      + '<p class="ch-foot">Press Esc or click outside to close.</p>';
+  }
+  function openTips(which) {
+    const dlg = $('progHelp'); if (!dlg) return;
+    const body = dlg.querySelector('.ph-body');
+    const html = which === 'scales' ? scalesHelpHTML()
+      : which === 'longtones' ? ltHelpHTML()
+      : which === 'wheel' ? wheelHelpHTML()
+      : which === 'inv' ? invHelpHTML()
+      : which === 'prog' ? progFormHTML()
+      : progHelpHTML();
+    if (body) body.innerHTML = html;
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    const card = dlg.querySelector('.ch-card'); if (card) card.scrollTop = 0;
+  }
+
   function invHelpHTML() {
     const E = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
     const root = chordRootSp(state.chordRoot), q = state.chordQual;
@@ -2641,8 +2737,17 @@
       + '<h3>The inversion matrix</h3>'
       + '<p>The matrix is every possible order of the same chord tones: <b>' + np + ' patterns</b> for this ' + E(QUAL[q].label.replace(/ \(.*\)$/, '').toLowerCase()) + ' (' + (n === 3 ? '3 \u00d7 2 \u00d7 1' : '4 \u00d7 3 \u00d7 2 \u00d7 1') + '). They are grouped by starting note, so you first play every pattern that begins on the root, then every pattern that begins on the 3rd, and so on. Each group is labelled with the degrees, for example <b>1 3 5 7</b> or <b>3 7 1 5</b>.</p>'
       + '<p>This is the skill improvising needs: the chord tones stay the same, but you have to jump to any of them from wherever you just were, not only run up 1\u20133\u20135\u20137.</p>'
+      + '<h3>How the list works</h3>'
+      + '<p>Each inversion is a row on the left, like a section in Transcribe: all four (or three) are on the stave at once. Click a row or a bar to select it, or press play on a row to loop it. Drag the handle or use the arrows to change the order, or <b>Play all</b> to hear the ticked rows in order, each the number of times set on that row. Tick <b>Repeat</b> to keep a pass going until you press Stop. <b>Up and back down</b> plays each inversion up and then down again.</p>'
       + '<h3>How to practise</h3>'
-      + '<p>Each inversion is a row in the list on the left, like a section in Transcribe: all four (or three) are on the stave at once; click a row or a bar to select it, press play on a row to loop it. Drag the handle or use the arrows to change the order, or <b>Play all</b> to hear the ticked rows in order, each the number of times set on that row (the Repeats menu is an override \u2014 it updates every card). Tick <b>Repeat</b> to keep a pass going until you press Stop. <b>Up and back down</b> plays each inversion up and then down again. The notes stay in the tenor\u2019s written range (and up to written C7 if Altissimo is on).</p>';
+      + '<ul class="tip-list">'
+      + '<li>Loop one inversion slowly with the metronome until you can start it cleanly, then <b>Play all</b> so you have to switch starting notes without a pause to think.</li>'
+      + '<li>Interleave: a few times on the root, then the 1st inversion, then a different chord, then back. Short bursts with a brief rest beat grinding the same shape for half an hour.</li>'
+      + '<li>Sing the 3rd and the 7th of the chord (the <b>guide tones</b> \u2014 they tell you whether it is major, minor or dominant), then play them. If you can sing them, you will hear them in a solo.</li>'
+      + '<li>When the chord feels settled, take it into <b>Progressions</b> and start a line on a note that is not the root, so you connect chords by the nearest inversion instead of leaping home every time.</li>'
+      + '</ul>'
+      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Only ever starting on the root, then jumping back down at every chord change. The whole point of inversions is to start from wherever you already are.</p></div>'
+      + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
   function updateProgExplain() {
     const box = $('progExplain'); if (!box) return;
@@ -2723,6 +2828,16 @@
       + '<table class="ch-tab ph-tab"><tr><th>Bar</th><th>Chord</th><th>Numeral \u00b7 job</th><th>Notes (1 3 5 7)</th><th>Scale that fits</th></tr>' + rows.join('') + '</table>'
       + '<h3>The scale under each chord</h3>'
       + '<p>' + E(scaleNote) + '</p>'
+      + chordScaleTableHTML()
+      + guideToneHTML(k)
+      + '<h3>How to practise</h3>'
+      + '<ul class="tip-list">'
+      + '<li>Start with <b>Guide tones</b> on the sax, slowly, with the metronome or drums. Hear how the 3rd and 7th move when the chord changes, then sit out (<b>Nothing</b>) and play those two notes yourself.</li>'
+      + '<li>Loop one line of the tune from the list on the left (for a blues, bars 1\u20134, then 5\u20138, then the turnaround) before you run the whole form.</li>'
+      + '<li>Land on a chord tone \u2014 especially a 3rd or 7th \u2014 when the chord changes, even if the rest of the bar is scale movement.</li>'
+      + '<li>Short interleaved sessions: one key, then another a 4th up (adding flats on the wheel), then back. A brief break beats one long grind in a single key.</li>'
+      + '</ul>'
+      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Running one scale over the whole form and not changing anything when the chord changes, so the line never spells the harmony. The scale under the stave is a palette; the 3rd and 7th are what make the chord sound like itself.</p></div>'
       + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
   // the pop-up text for the drill on the current page, or the progression Why? sheet
@@ -3259,11 +3374,10 @@
         + '<span class="sn" style="--c:' + it.color + '">' + (i + 1) + ':</span>'
         + '<input type="checkbox" class="on" ' + (it.on ? 'checked ' : '') + 'data-a="on" title="Tick to include this row when you press Play all" aria-label="Include in Play all">'
         + '<span class="nm" title="' + (it.tip || it.title).replace(/"/g, '&quot;') + '">' + it.title + '</span>'
-        + (it.sub ? '<span class="ch-spell">' + it.sub + '</span>' : '')
         + '<button type="button" class="ib" data-a="play" data-state="play" title="Loop this row until you press Stop (Space also stops).">▶</button>'
         + '<select class="reps" data-a="reps" title="How many times this row plays when you press Play all." aria-label="Repeats for ' + it.title + '">' + repsSelectHTML(it.reps) + '</select>'
         + '</div>'
-        + '<div class="r2">'
+        + '<div class="r2">' + (it.sub ? '<span class="ch-spell">' + it.sub + '</span>' : '')
         + '<button type="button" class="ib" data-act="up" title="Move up the list"' + (i === 0 ? ' disabled' : '') + '>↑</button>'
         + '<button type="button" class="ib" data-act="down" title="Move down the list"' + (i === chordItems.length - 1 ? ' disabled' : '') + '>↓</button>'
         + '</div></li>'
@@ -3450,11 +3564,12 @@
     const sym = (c) => jazzSym(concert ? toConcertSp(c.root, steps) : c.root, c.q, c.bass && (concert ? toConcertSp(c.bass, steps) : c.bass));
     return g.ranges.map((r) => {
       const bars = sc.bars.slice(r.a, r.b + 1);
-      const title = r.a === r.b ? 'Bar ' + (r.a + 1) : 'Bars ' + (r.a + 1) + '\u2013' + (r.b + 1);
+      const title = r.a === r.b ? String(r.a + 1) : (r.a + 1) + '\u2013' + (r.b + 1);
+      const full = r.a === r.b ? 'Bar ' + (r.a + 1) : 'Bars ' + (r.a + 1) + '\u2013' + (r.b + 1);
       const sub = bars.map((b) => b.chords.map(sym).join(' ')).filter(Boolean).join(' | ');
       const id = state.prog + '|' + r.ln;
       return { id, i: r.i, ln: r.ln, a: r.a, b: r.b, title, sub, color: CHORD_COLS[r.i % CHORD_COLS.length],
-        reps: progRepsOf(id), on: progOnOf(id), tip: title + ': ' + sub };
+        reps: progRepsOf(id), on: progOnOf(id), tip: full + (sub ? ': ' + sub : '') };
     });
   }
   const progRepsOf = (id) => { const n = +progRepsMap[id]; return n >= 1 && n <= 8 ? n : 1; };
@@ -4351,9 +4466,12 @@
     if ($('ltStage')) $('ltStage').hidden = !lt;
     $('customRow').hidden = state.prog !== 'custom';
     document.body.dataset.mode = state.mode;
+    if ($('scaleWhyBtn')) $('scaleWhyBtn').hidden = state.mode !== 'scales';
+    if ($('wheelWhyBtn')) $('wheelWhyBtn').hidden = state.mode === 'longtones';
     if (typeof syncChordPlayUi === 'function') syncChordPlayUi();
     setDrumStyle(state.drumStyle);
     if (window.__lt) { if (lt) window.__lt.enter(); else window.__lt.leave(); }
+    requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }
   seg('modeSeg', (v) => {
     stopPlayback(); state.mode = v; state.playKey = null; applyMode();
@@ -4521,6 +4639,18 @@
     return { freq: sr / (tau + shift), clarity: 1 - b, rms };
   }
   const tuner = { on: false, stream: null, src: null, an: null, buf: null, timer: null, hist: [], cents: null, note: null, lastHeard: 0 };
+  // The microphone works on a secure page (https, or http://localhost / 127.0.0.1). It does not work from a file:// window.
+  const micNeedsSecure = () => location.protocol === 'file:' || (typeof isSecureContext === 'boolean' && !isSecureContext);
+  const micHint = (kind) => {
+    if (!micNeedsSecure()) return '';
+    const how = 'Open the app from https (this site\u2019s published page) or from http://localhost (in the app folder run python -m http.server 8000, then open that address).';
+    if (kind === 'tuner') return location.protocol === 'file:'
+      ? ' \u2014 this file:// page cannot use the microphone. ' + how
+      : ' \u2014 this page is not a secure context, so the microphone is blocked. ' + how;
+    return location.protocol === 'file:'
+      ? 'The microphone cannot run in a file:// window. ' + how + ' The timer and drone still work here.'
+      : 'The microphone needs a secure page (https or localhost). ' + how + ' The timer and drone still work here.';
+  };
   const tunerMsg = (t, cls = '') => { const m = $('tunerMsg'); if (m.textContent !== t) m.textContent = t; m.className = 'tn-msg' + (cls ? ' ' + cls : ''); };
   function tunerShow(r) {
     const R = $('tunerRibbon');
@@ -4548,7 +4678,7 @@
     tunerMsg(tuner.inTune ? 'In tune' : tuner.cents > 0 ? 'Sharp · pull mouthpiece out' : 'Flat · push mouthpiece in', tuner.inTune ? 'ok' : '');
   }
   async function tunerStart() {
-    const fileHint = location.protocol === 'file:' ? ' — see README for how to open the app from a local server' : '';
+    const fileHint = micHint('tuner');
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { tunerMsg('Microphone not available in this browser here' + (fileHint || ' (it needs a secure page)'), 'err'); return false; }
     tunerMsg('Asking for the microphone…');
     try {
@@ -4779,10 +4909,14 @@
   // "What's going on" pop-up for the chord drills: written fresh for the key on the stave each time it opens
   (function () {
     const dlg = $('progHelp'), btn = $('progHelpBtn'); if (!dlg || !btn) return;
-    const openHelp = () => { dlg.querySelector('.ph-body').innerHTML = (state.mode === 'chords' && !state.drill) ? invHelpHTML() : progHelpHTML(); if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', ''); };
+    const openHelp = () => openTips(state.mode === 'chords' && !state.drill ? 'inv' : state.mode === 'prog' ? 'prog' : 'drill');
     btn.addEventListener('click', (e) => { e.stopPropagation(); openHelp(); });
     const why = $('progWhyBtn');
     if (why) why.addEventListener('click', (e) => { e.stopPropagation(); openHelp(); });
+    const bindWhy = (id, which) => { const b = $(id); if (b && !b.dataset.bound) { b.dataset.bound = '1'; b.addEventListener('click', (e) => { e.stopPropagation(); openTips(which); }); } };
+    bindWhy('scaleWhyBtn', 'scales');
+    bindWhy('ltWhyBtn', 'longtones');
+    bindWhy('wheelWhyBtn', 'wheel');
     dlg.querySelector('.ch-close').addEventListener('click', () => dlg.close());
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });   // click outside the card
   })();
@@ -4793,6 +4927,6 @@
     applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
-    staveNotes: () => staveNoteEls, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

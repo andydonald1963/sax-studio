@@ -103,7 +103,7 @@
 
     <section class="card lt-card" id="ltCard" hidden aria-label="Long tones settings">
       <h2 class="spl-h">Long tones</h2>
-      <p class="lt-lead">Hold each note, rest, then move on. The timer and drone work anywhere; pitch and volume traces need the app on localhost.</p>
+      <p class="lt-lead" id="ltLead">Hold each note, rest, then move on. The timer and drone work anywhere. Pitch and volume traces use the microphone, which needs a secure page (https or localhost), not a file opened directly.</p>
       <div class="ctl"><label for="ltCount" title="How many notes to play in the sequence">Notes</label>
         <input id="ltCount" type="number" min="1" max="24" value="8" title="How many notes to play in the sequence (1–24)"></div>
       <div class="ctl"><label for="ltSeq" title="How the notes are chosen">Sequence</label>
@@ -138,7 +138,7 @@
         <input id="ltRest" type="range" min="0" max="15" step="0.5" value="3" title="Silent time between notes, in seconds">
         <span id="ltRestN" class="lt-n">3 s</span></div>
       <div class="ctl"><label class="switch" title="Play a quiet reference tone at concert pitch for each written note"><input type="checkbox" id="ltDrone" checked> <span>Drone (reference tone)</span></label></div>
-      <div class="ctl"><label class="switch" title="Listen through the microphone and draw pitch and volume traces (needs localhost)"><input type="checkbox" id="ltMonitor" checked> <span>Monitor pitch and volume</span></label></div>
+      <div class="ctl"><label class="switch" title="Listen through the microphone and draw pitch and volume traces. The microphone needs a secure page (https or localhost), not a file opened directly."><input type="checkbox" id="ltMonitor" checked> <span>Monitor pitch and volume</span></label></div>
       <div class="ctl"><label for="ltMessa" title="How the target volume behaves during the hold">Volume shape</label>
         <select id="ltMessa" title="Steady: keep the same volume. Swell (messa di voce): start quieter, grow, then fade. Crescendo: get louder. Diminuendo: get quieter.">
           <option value="steady">Steady volume</option>
@@ -388,6 +388,7 @@
           </div>
           <span class="kw-hint" id="kwHint" aria-hidden="true">↻ adds a ♯</span></div>
           <div class="kw-playcap" id="kwPlayCap" hidden title="While the exercise plays, the wheel shows all 12 notes in chromatic order like a tuner: the lit segment is the note sounding now, dots mark the scale and the lines show its shape">Notes as you play</div>
+          <button type="button" class="why-btn kw-why" id="wheelWhyBtn" title="What the circle of fifths is for, and how to use this wheel when you practise.">Why?</button>
         </div>
   </div>
   <div class="c-tuner" id="tunerRibbon" role="group" aria-label="Tuner">
@@ -506,7 +507,8 @@
     <div id="countdown" class="countdown" hidden aria-live="assertive"></div>
         <div id="nextKey" class="next-key" hidden aria-live="polite"></div>
           <div id="loopPrompt" class="loop-prompt" hidden role="status"></div>
-        <div class="stave-title" id="staveTitle" aria-live="polite" title="What the stave shows: the scale, the chord, or the chord now playing in the progression"><span class="st-kicker"></span><span class="st-big"></span><span class="st-sub"></span><button type="button" class="st-help" id="progHelpBtn" hidden title="What's going on: what each chord of this progression does in this key, and which notes are borrowed from outside it">? What's going on</button></div>
+        <div class="stave-title" id="staveTitle" aria-live="polite" title="What the stave shows: the scale, the chord, or the chord now playing in the progression"><span class="st-kicker"></span><span class="st-big"></span><span class="st-sub"></span><button type="button" class="st-help" id="progHelpBtn" hidden title="What's going on: what each chord of this progression does in this key, and which notes are borrowed from outside it">? What's going on</button>
+        <button type="button" class="why-btn st-why" id="scaleWhyBtn" hidden title="What a scale is for, which scale fits which chord, and how to practise.">Why?</button></div>
         <div class="prog-explain" id="progExplain" hidden>
           <p class="pe-hear" id="progHear"></p>
           <p class="pe-now" id="progNow"></p>
@@ -541,6 +543,7 @@
       <div class="lt-side">
         <div class="lt-next" id="ltNext"></div>
         <button type="button" id="ltGo" class="action lt-go" title="Start or stop the long-tones exercise (Space does the same)">▶ Start</button>
+        <button type="button" class="why-btn" id="ltWhyBtn" title="Why long tones help, and how to practise them on tenor.">Why?</button>
         <p class="lt-score" id="ltScore">Press Start, then hold the written note you see. After each hold you’ll get a short report on pitch and volume.</p>
         <p class="lt-mic" id="ltMic" hidden></p>
       </div>
@@ -685,7 +688,7 @@
       <li>Click anywhere (or press a key) to switch the sound on, then pick a <b>Scale</b>, <b>Key</b> and <b>Pattern</b> on the left and press <b>▶ Play</b> (or <b>Space</b>).</li>
       <li>Everything is in <b>written</b> pitch for tenor sax; the concert key is shown alongside.</li>
       <li>Switch to <b>Transcribe</b> in the top bar to slow down and loop a recording. Each section keeps its place when you switch; whatever is playing pauses.</li>
-      <li>The <b>tuner</b> uses the microphone, which only works when the app is opened from <code>http://localhost</code> (run <code>python -m http.server 8000</code> in the app folder).</li>
+      <li>The <b>tuner</b> uses the microphone. That works on this site’s <b>https</b> page, and on <code>http://localhost</code> if you run the app yourself (in the app folder: <code>python -m http.server 8000</code>). It does not work from a <code>file://</code> window (a file opened directly). If the browser blocks it, allow the microphone from the padlock in the address bar.</li>
     </ul>
     <h3>Scales &amp; patterns</h3>
     <ul>
@@ -705,7 +708,7 @@
     <ul>
       <li>Choose <b>Long tones</b> in the left panel. Set a <b>hold</b> (4–30 seconds), a <b>rest</b>, and a sequence: chromatic up or down from a written start note, the current scale, or a list you type (written tenor names such as C4, E♭4).</li>
       <li>An optional <b>drone</b> plays a quiet reference tone at concert pitch. The ring counts down, then shows how much of the hold is left. <b>Volume shape</b> can stay steady, swell (messa di voce), grow or fade.</li>
-      <li><b>Monitor pitch and volume</b> uses the microphone (it needs the app on <code>http://localhost</code> — the timer and drone still work from a file). You’ll see a pitch trace in cents and a volume trace in dB, with a shaded steady zone you can set (for example ±10 cents, ±3 dB). After each note a short report appears, such as “Pitch steady ±6 cents, volume dropped 4 dB at the end”.</li>
+      <li><b>Monitor pitch and volume</b> uses the microphone, which needs a secure page (<b>https</b> or <code>http://localhost</code>), not a file opened directly — the timer and drone still work from a file. You’ll see a pitch trace in cents and a volume trace in dB, with a shaded steady zone you can set (for example ±10 cents, ±3 dB). After each note a short report appears, such as “Pitch steady ±6 cents, volume dropped 4 dB at the end”. Press <b>Why?</b> for how to practise them on tenor.</li>
       <li>Finished sessions are written in the <b>Log</b> (notes, hold time, average steadiness). <b>＋ Add to scale play list</b> puts the exercise in the list, with one row per note.</li>
     </ul>
     <h3>Practice log</h3>

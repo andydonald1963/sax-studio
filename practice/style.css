@@ -3424,3 +3424,79 @@ body.sleeve-a3 .select-col #ltCard > #ltListCard { margin: .5rem 0; }
 #progListCard .sec-item .ib, #ltListCard .sec-item .ib { width: 1.5em; }
 #progListCard .grip, #ltListCard .grip { padding-right: 0; }
 #progListCard .sec-item .nm, #ltListCard .sec-item .nm { flex: 1 1 auto; min-width: 3.2em; }
+
+/* ===== v12 polish: same header band in Chords/Progressions as in Scales,
+   large enough for a ~188px wheel, without dropping the two-line stave under ~180px.
+   ORDER (fifths/chromatic) is a Scales control, so it is hidden in other modes. */
+body.sleeve-a3:not([data-mode="scales"]) .lp-sleeve.cover59 .kw-foot { display: none !important; }
+
+body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-hero,
+body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-hero,
+body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-hero {
+  height: 26.8cqw;
+  padding: 1.1cqw 1.9cqw .85cqw;
+}
+body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-word span,
+body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-word span,
+body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-word span {
+  font-size: 10.2cqw;
+  line-height: .84;
+}
+body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-word .c-sax,
+body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-word .c-sax,
+body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-word .c-sax { margin-top: -.08cqw; }
+body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-studio,
+body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-studio,
+body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-studio {
+  left: 13.6cqw;
+  top: 13.4cqw;
+  font-size: 9.6cqw;
+}
+
+/* Why? buttons: same pill as the existing progression Why? */
+.why-btn {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: .18rem .55rem;
+  border: 0;
+  border-radius: 999px;
+  background: #1F7F86;
+  color: #fff;
+  font: 700 .62rem/1 'News Cycle', var(--narrow), sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.why-btn:hover, .why-btn:focus-visible { background: #C8352A; }
+.why-btn[hidden] { display: none !important; }
+.stave-title .why-btn.st-why { align-self: flex-start; margin-top: .2rem; }
+/* sits in a corner of the wheel column so it does not shrink the circle */
+.c-wheel .why-btn.kw-why {
+  position: absolute;
+  right: 6px;
+  bottom: 4px;
+  z-index: 6;
+  padding: .14rem .45rem;
+  font-size: .58rem;
+  background: rgba(31,127,134,.92);
+}
+body.sleeve-a3[data-mode="longtones"] .c-wheel .why-btn.kw-why { display: none !important; }
+.lt-side .why-btn { margin: .25rem 0 0; }
+.lp-help .tip-p { margin: .25rem 0; }
+.lp-help .tip-list { margin: .15rem 0 .35rem; padding-left: 1.15rem; }
+.lp-help .tip-list li { margin: .2rem 0; line-height: 1.35; }
+.lp-help .tip-mistake { margin: .35rem 0 .2rem; padding: .4rem .55rem; background: rgba(200,53,42,.1); border-left: 3px solid #C8352A; }
+.lp-help .tip-scales { width: 100%; margin: .25rem 0 .4rem; }
+.lp-help .tip-scales th { text-align: left; font: 700 .6rem/1.2 'News Cycle', sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #8a8478; padding: .1rem .4rem; }
+.lp-help .tip-scales td { padding: .18rem .4rem; border-top: 1px solid rgba(27,26,23,.18); vertical-align: top; }
+#chordInvCard .sec-item .r2 .ch-spell { flex: 1 1 auto; text-align: left; margin-right: auto; overflow: hidden; text-overflow: ellipsis; }
+/* A little more room for the two-line stave now the header matches Scales (short windows only) */
+@media (max-height: 900px) {
+  body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .keyboard,
+  body.sleeve-a3.chord-win .lp-sleeve.cover59 .keyboard,
+  body.sleeve-a3.chord-cards .lp-sleeve.cover59 .keyboard { height: 62px; }
+  body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 > .keys-card,
+  body.sleeve-a3.chord-win .lp-sleeve.cover59 > .keys-card,
+  body.sleeve-a3.chord-cards .lp-sleeve.cover59 > .keys-card { margin-top: .15cqw; padding-bottom: .2cqw; }
+}

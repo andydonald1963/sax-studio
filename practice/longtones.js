@@ -271,7 +271,7 @@
   function droneOff() { if (drone) { try { drone.stop(); drone.dispose(); } catch (e) { /* */ } drone = null; } }
 
   // ---------- monitor traces ----------
-  const fileHint = () => location.protocol === 'file:' ? 'The microphone only works when the app is opened from a local server (in the app folder run python -m http.server 8000, then open http://localhost:8000/). The timer and drone still work here.' : '';
+  const fileHint = () => (S.micHint ? S.micHint('lt') : (typeof isSecureContext === 'boolean' && isSecureContext ? '' : 'The microphone needs a secure page (https or localhost), not a file opened directly. The timer and drone still work here.'));
   function setMicMsg(t, cls) { const m = $('ltMic'); if (!m) return; m.hidden = !t; m.textContent = t || ''; m.className = 'lt-mic' + (cls ? ' ' + cls : ''); }
 
   function targetDb(phaseT, hold, messa, base) {
