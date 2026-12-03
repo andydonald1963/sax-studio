@@ -472,6 +472,7 @@
       bindChordBoard();
       renderChordBoard();
     }
+    if (state.mode === 'prog') { bindProgBoard(); renderProgBoard(); } else if ($('progListCard')) $('progListCard').hidden = true;
     const el = $('stave');
     el.innerHTML = '';
     staveNoteEls = []; lineBoxes = [];
@@ -1554,7 +1555,8 @@
   }
   function startScore() {
     if (state.mode === 'chords' && !state.drill && chordPlayTarget == null) chordPlayTarget = 'all';
-    const sc = (state.mode === 'chords' && !state.drill) ? buildCardPlayScore() : buildScore();
+    if (state.mode === 'prog' && progPlayTarget == null) progPlayTarget = 'all';
+    const sc = (state.mode === 'chords' && !state.drill) ? buildCardPlayScore() : state.mode === 'prog' ? buildProgPlayScore() : buildScore();
     if (!sc || !sc.len) { playState = 'idle'; chordPlayTarget = null; setPlayLabel(); return; }
     transport.stop(); transport.cancel(); transport.position = 0;
     transport.bpm.value = state.tempo;
@@ -1582,6 +1584,7 @@
     if (titleChord) { titleChord = null; updateStaveTitle(); }
     if (titleMark) { titleMark = null; }
     if (state.mode === 'chords' && !state.drill) { chordPlayTarget = null; markChordPlaying(-1, -1); }
+    if (state.mode === 'prog') { progPlayTarget = null; markProgPlaying(-1); }
     if (state.drillPage) { state.drillPage = 0; drawStave(); }
     if (thruHome) {           // play-through-keys: back to the key you started from
       const h = thruHome; thruHome = null;
@@ -2992,6 +2995,8 @@
   let chordOnMap = {};
   let litCard = -1, litCardGroup = -1;
   let chordBoardSig = '';
+  let progRows = [], progRowSel = 0, progPlayTarget = null, litProgRow = -1, progBoardSig = '';
+  const progOrder = {}, progRepsMap = {}, progOnMap = {};
   const chordRepsOf = (id) => { const n = +chordRepsMap[id]; return n >= 1 && n <= 8 ? n : 1; };
   const chordOnOf = (id) => chordOnMap[id] !== false;
   function sliceChordScore(sc, fromBar, toBar, id, title, sub, tip, i) {
@@ -3421,6 +3426,260 @@
   }
   bindChordBoard();
 
+  // ---------- Progressions playlist: rows = lines of the tune (4 bars each; single bars when the tune is 4 bars or fewer) ----------
+  // Same pattern as Transcribe sections / Inversions: drag handle, number, tick, name, repeats, play, up/down.
+  // The stave keeps showing the whole tune; the selected row's bars are tinted (stopped) or the sounding bar is (playing).
+  const progUnit = (n) => (n <= 4 ? 1 : 4);
+  function progGeom() {
+    const sc = scoreCache;
+    if (state.mode !== 'prog' || !sc || !sc.bars || sc.pages || sc.windowed || sc.cardPlay || sc.progPlay) return null;
+    const n = sc.bars.length, u = progUnit(n), nat = Math.ceil(n / u);
+    let ord = progOrder[state.prog + '|' + n];
+    if (!ord || ord.length !== nat) ord = [...Array(nat).keys()];
+    return { n, u, nat, ord, ranges: ord.map((ln, i) => ({ i, ln, a: ln * u, b: Math.min(n, ln * u + u) - 1 })) };
+  }
+  const progRowOfBar = (bar) => { const g = progGeom(); return g ? g.ranges.findIndex((r) => bar >= r.a && bar <= r.b) : -1; };
+  const progRowBars = (i) => { const g = progGeom(); return g && g.ranges[i] ? g.ranges[i] : null; };
+  const progStartBar = () => { const r = progRowBars(progRowSel); return r ? r.a : (state.progFrom || 0); };
+  const progRowHas = (bar) => { const r = progRowBars(progRowSel); return !!r && bar >= r.a && bar <= r.b; };
+  function collectProgRows() {
+    buildScore();
+    const g = progGeom(); if (!g) return [];
+    const sc = scoreCache, concert = state.view === 'concert';
+    const dk = progKeySp(), steps = dk && !openKey(dk) ? mod(concertKey(dk).letter - dk.letter + 3, 7) - 3 : -1;
+    const sym = (c) => jazzSym(concert ? toConcertSp(c.root, steps) : c.root, c.q, c.bass && (concert ? toConcertSp(c.bass, steps) : c.bass));
+    return g.ranges.map((r) => {
+      const bars = sc.bars.slice(r.a, r.b + 1);
+      const title = r.a === r.b ? 'Bar ' + (r.a + 1) : 'Bars ' + (r.a + 1) + '\u2013' + (r.b + 1);
+      const sub = bars.map((b) => b.chords.map(sym).join(' ')).filter(Boolean).join(' | ');
+      const id = state.prog + '|' + r.ln;
+      return { id, i: r.i, ln: r.ln, a: r.a, b: r.b, title, sub, color: CHORD_COLS[r.i % CHORD_COLS.length],
+        reps: progRepsOf(id), on: progOnOf(id), tip: title + ': ' + sub };
+    });
+  }
+  const progRepsOf = (id) => { const n = +progRepsMap[id]; return n >= 1 && n <= 8 ? n : 1; };
+  const progOnOf = (id) => progOnMap[id] !== false;
+  function renderProgBoard() {
+    const list = $('progList'), card = $('progListCard');
+    if (!list) return;
+    if (state.mode !== 'prog') { if (card) card.hidden = true; return; }
+    if (card) card.hidden = false;
+    progRows = collectProgRows();
+    if (progRowSel >= progRows.length) progRowSel = 0;
+    const title = $('progBoardTitle'); if (title) title.textContent = progRows.length && progRows[0].a === progRows[0].b ? 'Bars of the tune' : 'Lines of the tune';
+    list.setAttribute('aria-label', 'Lines of the tune: drag or use the arrows to change the order; click a row to see it on the stave');
+    const greps = $('progGroupReps');
+    if (greps && progRows.length && progRows.every((r) => r.reps === progRows[0].reps)) greps.value = String(progRows[0].reps);
+    const sig = progRows.map((r) => r.id + r.sub).join('~') + '|' + state.view;
+    if (sig !== progBoardSig) {
+      progBoardSig = sig;
+      list.innerHTML = progRows.length ? progRows.map((it, i) =>
+        '<li class="sec-item' + (it.on ? '' : ' off') + (i === progRowSel ? ' sel' : '') + (isPlaying() && litProgRow === i ? ' now' : '') + '" data-i="' + i + '" data-id="' + it.id + '" style="--c:' + it.color + '" draggable="false">'
+        + '<div class="r1">'
+        + '<span class="grip" title="Drag to change the order" aria-label="Drag to reorder">\u22EE\u22EE</span>'
+        + '<span class="sn" style="--c:' + it.color + '">' + (i + 1) + ':</span>'
+        + '<input type="checkbox" class="on" ' + (it.on ? 'checked ' : '') + 'data-a="on" title="Tick to include this row when you press Play all" aria-label="Include in Play all">'
+        + '<span class="nm" title="' + it.tip.replace(/"/g, '&quot;') + '">' + it.title + '</span>'
+        + '<button type="button" class="ib" data-a="play" data-state="play" title="Play just this row (it repeats until you press Stop if Loop is ticked).">\u25B6</button>'
+        + '<select class="reps" data-a="reps" title="How many times this row plays when you press Play all." aria-label="Repeats for ' + it.title + '">' + repsSelectHTML(it.reps) + '</select>'
+        + '</div>'
+        + '<div class="r2">' + (it.sub ? '<span class="ch-spell">' + it.sub + '</span>' : '')
+        + '<button type="button" class="ib" data-act="up" title="Move up the list"' + (i === 0 ? ' disabled' : '') + '>\u2191</button>'
+        + '<button type="button" class="ib" data-act="down" title="Move down the list"' + (i === progRows.length - 1 ? ' disabled' : '') + '>\u2193</button>'
+        + '</div></li>'
+      ).join('') : '<li class="sec-empty" style="padding:.4rem;color:var(--mist);font-size:.82em">Type a progression and press Use to see its lines here.</li>';
+    } else {
+      list.querySelectorAll('.sec-item').forEach((li) => {
+        const it = progRows[+li.dataset.i]; if (!it) return;
+        li.classList.toggle('off', !it.on); li.classList.toggle('sel', +li.dataset.i === progRowSel);
+        const cb = li.querySelector('input[type=checkbox]'); if (cb) cb.checked = it.on;
+        const sel = li.querySelector('select.reps'); if (sel) sel.value = String(it.reps);
+      });
+    }
+    setProgPlayLabels();
+  }
+  function tintProgSel() {
+    const svg = $('stave') && $('stave').querySelector('svg'); if (!svg || state.mode !== 'prog') return;
+    svg.querySelectorAll('.bar-box').forEach((r) => r.classList.toggle('sel', !isPlaying() && progRowHas(+r.dataset.bar)));
+  }
+  function selectProgRow(i, quiet) {
+    if (i == null || i < 0 || i >= progRows.length) return;
+    progRowSel = i;
+    const list = $('progList');
+    if (list) list.querySelectorAll('.sec-item').forEach((li) => li.classList.toggle('sel', +li.dataset.i === i));
+    tintProgSel();
+    if (!quiet && !isPlaying()) revealProgBar(progRows[i].a);
+  }
+  function markProgPlaying(rowI) {
+    litProgRow = rowI;
+    if (rowI >= 0) progRowSel = rowI;
+    const list = $('progList');
+    if (list) {
+      [...list.children].forEach((li) => {
+        const i = +li.dataset.i;
+        li.classList.toggle('sel', i === progRowSel);
+        li.classList.toggle('now', rowI >= 0 && i === rowI);
+      });
+      const row = list.querySelector('.sec-item.now') || list.querySelector('.sec-item.sel');
+      if (row) row.scrollIntoView({ block: 'nearest' });
+    }
+    if (rowI < 0) tintProgSel();
+    setProgPlayLabels();
+  }
+  function setProgPlayLabels() {
+    const b = $('progPlayAll');
+    if (b) {
+      const on = isPlaying() && state.mode === 'prog' && (progPlayTarget === 'all' || progPlayTarget == null);
+      b.dataset.state = on ? 'stop' : 'play';
+      b.textContent = on ? '\u25A0 Stop' : '\u25B6 Play all';
+    }
+    document.querySelectorAll('#progList [data-a="play"]').forEach((btn) => {
+      const li = btn.closest('.sec-item'); if (!li) return;
+      const on = isPlaying() && state.mode === 'prog' && progPlayTarget === +li.dataset.i;
+      btn.dataset.state = on ? 'stop' : 'play';
+      btn.textContent = on ? '\u25A0' : '\u25B6';
+    });
+  }
+  function moveProgRow(from, to) {
+    const g = progGeom(); if (!g) return;
+    if (from < 0 || to < 0 || from >= g.nat || to >= g.nat || from === to) return;
+    const ord = g.ord.slice(), selLn = ord[progRowSel];
+    const [x] = ord.splice(from, 1); ord.splice(to, 0, x);
+    progOrder[state.prog + '|' + g.n] = ord;
+    progRowSel = ord.indexOf(selLn);
+    progBoardSig = '';
+    renderProgBoard();
+    tintProgSel();
+  }
+  // the plan: which bars to play, in order (the Bars from/to menus still limit every row)
+  function progPlayPlan() {
+    const rows = collectProgRows(), all = progPlayTarget === 'all' || progPlayTarget == null;
+    const pick = all ? rows.filter((r) => r.on) : [rows[progPlayTarget]].filter(Boolean);
+    const n = scoreCache.bars.length, f = Math.min(state.progFrom || 0, n - 1), t = Math.min(state.progTo ?? n - 1, n - 1);
+    const lo = Math.min(f, t), hi = Math.max(f, t), segs = [];
+    pick.forEach((r) => {
+      const a = Math.max(r.a, lo), b = Math.min(r.b, hi); if (a > b) return;
+      const reps = all ? r.reps : 1;
+      for (let k = 0; k < reps; k++) segs.push({ a, b });
+    });
+    return { segs, lo, hi };
+  }
+  function buildProgPlayScore() {
+    const full = buildScore(), { segs, lo, hi } = progPlayPlan();
+    // everything in order, once: the ordinary score (so playback is exactly what it was before the list existed)
+    if (segs.length && segs[0].a === lo && segs[segs.length - 1].b === hi && segs.every((s, k) => k === 0 || s.a === segs[k - 1].b + 1)) return full;
+    const bars = [], events = [];
+    let t = 0, barN = 0;
+    segs.forEach((sg) => {
+      const t0 = full.bars[sg.a].start;
+      for (let k = sg.a; k <= sg.b; k++) {
+        const b = full.bars[k];
+        bars.push({ ...b, chords: b.chords.map((c) => ({ ...c })), start: t + b.start - t0, srcBar: k });
+      }
+      full.events.filter((e) => e.bar >= sg.a && e.bar <= sg.b).forEach((e) => events.push({ ...e, beat: e.beat - t0 + t, bar: e.bar - sg.a + barN }));
+      const len = full.bars.slice(sg.a, sg.b + 1).reduce((s, b) => s + b.beats, 0);
+      t += len; barN += sg.b - sg.a + 1;
+    });
+    return { bars, events: events.sort((x, y) => x.beat - y.beat), bpb: full.bpb, len: t, key: full.key, progPlay: true };
+  }
+  function playProgRow(i) {
+    if (state.mode !== 'prog') return;
+    if (isPlaying() && progPlayTarget === i) return stopPlayback();
+    if (isPlaying()) stopPlayback();
+    selectProgRow(i, true);
+    progPlayTarget = i;
+    return startPlayback();
+  }
+  function playProgAll() {
+    if (state.mode !== 'prog') return togglePlayback();
+    if (isPlaying() && (progPlayTarget === 'all' || progPlayTarget == null)) return stopPlayback();
+    if (isPlaying()) stopPlayback();
+    progPlayTarget = 'all';
+    return startPlayback();
+  }
+  // shared by the Progressions and Long tones lists
+  function wireRowList(o) {
+    const list = o.list; if (!list || list.dataset.bound) return;
+    list.dataset.bound = '1';
+    list.addEventListener('click', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item'); if (!li) return;
+      const i = +li.dataset.i;
+      const actBtn = e.target.closest && e.target.closest('[data-act]');
+      if (actBtn) {
+        e.preventDefault(); e.stopPropagation();
+        o.move(i, actBtn.getAttribute('data-act') === 'up' ? i - 1 : i + 1);
+        return;
+      }
+      if (e.target.closest && e.target.closest('[data-a="play"]')) { e.preventDefault(); o.play(i); return; }
+      if (e.target.closest('input, select, button')) return;
+      o.select(i);
+    });
+    let dragFrom = null;
+    const clear = () => list.querySelectorAll('.dragging, .over-top, .over-bot').forEach((x) => x.classList.remove('dragging', 'over-top', 'over-bot'));
+    list.addEventListener('mousedown', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item');
+      if (li && e.target.closest('.grip')) li.draggable = true;
+    });
+    list.addEventListener('dragstart', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item'); if (!li) return;
+      dragFrom = +li.dataset.i; li.classList.add('dragging');
+      try { e.dataTransfer.setData('text/plain', String(dragFrom)); e.dataTransfer.effectAllowed = 'move'; } catch (err) { /* */ }
+    });
+    list.addEventListener('dragend', () => { clear(); list.querySelectorAll('.sec-item').forEach((x) => { x.draggable = false; }); dragFrom = null; });
+    list.addEventListener('dragover', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item'); if (!li || dragFrom == null) return;
+      e.preventDefault();
+      list.querySelectorAll('.over-top, .over-bot').forEach((x) => x.classList.remove('over-top', 'over-bot'));
+      const r = li.getBoundingClientRect();
+      li.classList.add(e.clientY < r.top + r.height / 2 ? 'over-top' : 'over-bot');
+    });
+    list.addEventListener('drop', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item'); if (!li || dragFrom == null) return;
+      e.preventDefault();
+      const r = li.getBoundingClientRect();
+      let to = +li.dataset.i; if (e.clientY >= r.top + r.height / 2) to += 1;
+      if (dragFrom < to) to -= 1;
+      const from = dragFrom; clear(); dragFrom = null;
+      o.move(from, to);
+    });
+    list.addEventListener('change', (e) => {
+      const li = e.target.closest && e.target.closest('.sec-item'); if (!li) return;
+      const i = +li.dataset.i;
+      if (e.target.matches('select.reps')) o.reps(i, Math.max(1, Math.min(8, +e.target.value || 1)));
+      else if (e.target.matches('input[type=checkbox]')) { o.tick(i, e.target.checked); li.classList.toggle('off', !e.target.checked); }
+    });
+  }
+  function bindProgBoard() {
+    wireRowList({
+      list: $('progList'),
+      select: (i) => selectProgRow(i), play: playProgRow, move: moveProgRow,
+      reps: (i, n) => { const it = progRows[i]; if (it) { it.reps = n; progRepsMap[it.id] = n; } },
+      tick: (i, on) => { const it = progRows[i]; if (it) { it.on = on; progOnMap[it.id] = on; } },
+    });
+    const greps = $('progGroupReps');
+    if (greps && !greps.dataset.bound) {
+      greps.dataset.bound = '1';
+      greps.addEventListener('change', (e) => {
+        const n = Math.max(1, Math.min(8, +e.target.value || 1));
+        progRows.forEach((it) => { it.reps = n; progRepsMap[it.id] = n; });
+        progBoardSig = ''; renderProgBoard();
+      });
+    }
+    const all = $('progPlayAll');
+    if (all && !all.dataset.bound) { all.dataset.bound = '1'; all.addEventListener('click', () => playProgAll()); }
+    const stave = $('stave');
+    if (stave && !stave.dataset.progClick) {
+      stave.dataset.progClick = '1';
+      stave.addEventListener('click', (e) => {
+        if (state.mode !== 'prog') return;
+        const hit = e.target.closest && e.target.closest('.bar-box'); if (!hit) return;
+        const i = progRowOfBar(+hit.getAttribute('data-bar'));
+        if (i >= 0) selectProgRow(i, true);
+      });
+    }
+  }
+  bindProgBoard();
+
   function concatChordItems(items, extra) {
     const bars = [], events = [];
     let t = 0, barN = 0, id = 0;
@@ -3587,7 +3846,7 @@
     return scoreCache;
   }
   const scoreLoopRange = (sc) => {
-    if (state.mode !== 'prog') return [0, sc.len];
+    if (state.mode !== 'prog' || sc.progPlay) return [0, sc.len];
     const a = Math.min(state.progFrom, sc.bars.length - 1), b = Math.min(state.progTo ?? sc.bars.length - 1, sc.bars.length - 1);
     return [sc.bars[Math.min(a, b)].start, sc.bars[Math.max(a, b)].start + sc.bars[Math.max(a, b)].beats];
   };
@@ -3797,7 +4056,7 @@
     barBoxes.forEach((b, i) => {
       const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       const card = sc.bars[i] && sc.bars[i].cardI != null ? sc.bars[i].cardI : i;
-      const onSel = state.mode === 'chords' && !state.drill && state.chordPlay !== 'matrix' && card === chordSel && !isPlaying();
+      const onSel = !isPlaying() && ((state.mode === 'chords' && !state.drill && state.chordPlay !== 'matrix' && card === chordSel) || (state.mode === 'prog' && !sc.pages && progRowHas(i)));
       const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, class: 'bar-box' + (onSel ? ' sel' : ''), 'data-bar': i, 'data-card': card };
       Object.entries(attrs).forEach(([k2, v]) => r.setAttribute(k2, v));
       svg.insertBefore(r, svg.firstChild);
@@ -3862,7 +4121,7 @@
         tx.textContent = label;
         svg.appendChild(r); svg.appendChild(tx);
       });
-      revealProgBar(litBar >= 0 ? litBar : (state.progFrom || 0));
+      revealProgBar(litBar >= 0 ? litBar : progStartBar());
     }
     staveNoteEls.forEach((n) => { if (n.block) n.el = n.block.getSVGElement(); else if (n.lazy) n.el = n.lazy.getSVGElement(); });
     const ckey = sc.key && concertKey(sc.key);
@@ -3914,7 +4173,7 @@
         const card = r.dataset.card != null && r.dataset.card !== '' ? +r.dataset.card : +r.dataset.bar;
         // while playing, only the sounding bar is tinted; when stopped, only the selected row
         r.classList.toggle('sel', !isPlaying() && card === chordSel);
-      }
+      } else if (state.mode === 'prog') r.classList.toggle('sel', !isPlaying() && progRowHas(+r.dataset.bar));
     });
     revealProgBar(i);
   }
@@ -3953,6 +4212,7 @@
         const g = bar && bar.groups && bar.groups.find((x) => (p - bar.start) >= x.at - 1e-9 && (p - bar.start) < x.at + x.beats - 1e-9);
         const mk = bar && bar.marks && bar.marks.find((x) => (p - bar.start) >= x.at - 1e-9 && (p - bar.start) < x.at + x.beats - 1e-9);
         Tone.getDraw().schedule(() => {
+          if (playState === 'idle') return;   // stopped meanwhile: don't light anything again
           flashBeat(bi === 0, bi + 1);
           if (sc.cardPlay) {
             const cardI = bar && bar.cardI != null ? bar.cardI : -1;
@@ -3966,7 +4226,11 @@
             return;
           }
           if (sc.pages) { const pi = drillPageOf(sc, barI); if (pi !== (state.drillPage || 0)) { state.drillPage = pi; drawStave(); } }
-          if (bi === 0 || e === 0 || (bar && bar.groups && bar.groups.length > 1)) markBar(barI, g ? g.gi : undefined);
+          if (bi === 0 || e === 0 || (bar && bar.groups && bar.groups.length > 1)) {
+            const srcI = sc.progPlay && bar ? bar.srcBar : barI;   // a re-ordered play list: light the bar as drawn on the stave
+            if (state.mode === 'prog') markProgPlaying(progRowOfBar(srcI));
+            markBar(srcI, g ? g.gi : undefined);
+          }
           if ((state.mode === 'prog' || sc.pages) && ch && ch !== titleChord) { titleChord = ch; updateStaveTitle(); }
           if (state.mode === 'chords' && sc.windowed) { titleMark = mk || null; updateProgExplain(); }
         }, time);
@@ -3976,6 +4240,7 @@
         const t = time + (ev.beat - p) * spb;
         out({ ...ev, t, dur: ev.dur * spb, beat: e + (ev.beat - p) });
         if (draw && ev.kind === 'sax') Tone.getDraw().schedule(() => {
+          if (playState === 'idle') return;
           state.current = ev.midi; state.sounding = ev.midi; state.playKey = (ev.id != null) ? `${ev.id}:0` : (sc.bars[ev.bar] && sc.bars[ev.bar].blockKey && !sc.bars[ev.bar].arp ? sc.bars[ev.bar].blockKey + ':0' : null); state.curHint = undefined;
           highlight(); updateText(); markStave();
           if (state.mode === 'chords') document.dispatchEvent(new CustomEvent('sax:note', { detail: dialNote(ev.midi, dialChord) }));
@@ -4080,6 +4345,7 @@
     $('scalesCard').hidden = state.mode !== 'scales';
     $('chordsCard').hidden = state.mode !== 'chords';
     $('progCard').hidden = state.mode !== 'prog';
+    if ($('progListCard')) $('progListCard').hidden = state.mode !== 'prog';
     const lt = state.mode === 'longtones';
     if ($('ltCard')) $('ltCard').hidden = !lt;
     if ($('ltStage')) $('ltStage').hidden = !lt;
@@ -4187,7 +4453,7 @@
   $('drillThru').addEventListener('change', (e) => { state.drillThru = e.target.value; drillChanged(); });
   $('drillPiano').addEventListener('change', (e) => { state.drillPiano = e.target.checked; drillChanged(); });
   $('progSel').addEventListener('change', (e) => {
-    state.prog = e.target.value; state.progFrom = 0; labelProgKeys();
+    state.prog = e.target.value; state.progFrom = 0; progRowSel = 0; labelProgKeys();
     $('customRow').hidden = state.prog !== 'custom';
     if (state.prog === 'custom' && !state.customChords) applyCustom();
     harmonyChanged();
@@ -4198,7 +4464,7 @@
   $('showScales').addEventListener('change', (e) => { state.showScales = e.target.checked; drawStave(); });
   $('pianoOn').addEventListener('change', (e) => { state.pianoOn = e.target.checked; harmonyChanged(); });
   $('progLoop').addEventListener('change', (e) => { state.progLoop = e.target.checked; });
-  $('progFrom').addEventListener('change', (e) => { state.progFrom = +e.target.value; stopPlayback(); });
+  $('progFrom').addEventListener('change', (e) => { state.progFrom = +e.target.value; stopPlayback(); const r = progRowOfBar(state.progFrom); if (r >= 0) selectProgRow(r); });
   $('progTo').addEventListener('change', (e) => { state.progTo = +e.target.value; stopPlayback(); });
   function applyCustom() {
     const r = parseCustom($('customProg').value, state.customAs);
@@ -4527,6 +4793,6 @@
     applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
-    staveNotes: () => staveNoteEls, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

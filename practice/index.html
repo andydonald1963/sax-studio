@@ -104,12 +104,6 @@
     <section class="card lt-card" id="ltCard" hidden aria-label="Long tones settings">
       <h2 class="spl-h">Long tones</h2>
       <p class="lt-lead">Hold each note, rest, then move on. The timer and drone work anywhere; pitch and volume traces need the app on localhost.</p>
-      <div class="ctl"><label for="ltHold" title="How long to hold each note">Hold</label>
-        <input id="ltHold" type="range" min="4" max="30" step="1" value="8" title="How long to hold each note, in seconds (4–30)">
-        <span id="ltHoldN" class="lt-n">8 s</span></div>
-      <div class="ctl"><label for="ltRest" title="Silent time between notes">Rest</label>
-        <input id="ltRest" type="range" min="0" max="15" step="0.5" value="3" title="Silent time between notes, in seconds">
-        <span id="ltRestN" class="lt-n">3 s</span></div>
       <div class="ctl"><label for="ltCount" title="How many notes to play in the sequence">Notes</label>
         <input id="ltCount" type="number" min="1" max="24" value="8" title="How many notes to play in the sequence (1–24)"></div>
       <div class="ctl"><label for="ltSeq" title="How the notes are chosen">Sequence</label>
@@ -124,6 +118,25 @@
       <div class="ctl" id="ltCustomRow" hidden><label for="ltCustom" title="Written tenor note names, separated by spaces or commas">Note list</label>
         <input id="ltCustom" type="text" placeholder="C4 D4 E4 F4" title="Written tenor note names (for example C4, E♭4, F#4), separated by spaces or commas"></div>
       <p class="lt-preview" id="ltPreview" title="The notes this exercise will play"></p>
+      <section class="card sec-card" id="ltListCard" hidden aria-label="Long tones list">
+      <div class="card-top">
+        <h2 class="card-h" id="ltBoardTitle">Notes</h2>
+        <div class="sec-add">
+          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+            <span>Repeats</span>
+            <select id="ltGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
+          </label>
+          <button type="button" id="ltPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
+        </div>
+      </div>
+      <ol id="ltList" class="list sec-list" aria-label="Long-tone notes: click a row to select it"></ol>
+    </section>
+      <div class="ctl"><label for="ltHold" title="How long to hold each note">Hold</label>
+        <input id="ltHold" type="range" min="4" max="30" step="1" value="8" title="How long to hold each note, in seconds (4–30)">
+        <span id="ltHoldN" class="lt-n">8 s</span></div>
+      <div class="ctl"><label for="ltRest" title="Silent time between notes">Rest</label>
+        <input id="ltRest" type="range" min="0" max="15" step="0.5" value="3" title="Silent time between notes, in seconds">
+        <span id="ltRestN" class="lt-n">3 s</span></div>
       <div class="ctl"><label class="switch" title="Play a quiet reference tone at concert pitch for each written note"><input type="checkbox" id="ltDrone" checked> <span>Drone (reference tone)</span></label></div>
       <div class="ctl"><label class="switch" title="Listen through the microphone and draw pitch and volume traces (needs localhost)"><input type="checkbox" id="ltMonitor" checked> <span>Monitor pitch and volume</span></label></div>
       <div class="ctl"><label for="ltMessa" title="How the target volume behaves during the hold">Volume shape</label>
@@ -143,6 +156,9 @@
         </select></div>
       <button type="button" id="ltAddList" class="pill" title="Add this long-tones exercise to the Scale play list, with one row per note">＋ Add to scale play list</button>
     </section>
+
+
+
 
     <section class="card scalebar" id="chordsCard" aria-label="Chords" hidden>
       <div class="ctl"><label for="drillSel" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">Chord-tone drill</label><select id="drillSel" class="mini" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">
@@ -200,6 +216,19 @@
     <section class="card scalebar" id="progCard" aria-label="Chord progressions" hidden>
       <div class="ctl"><label for="progSel" title="Choose a chord progression to practise over">Progression</label><select id="progSel" class="mini" title="Choose a chord progression to practise over"></select></div>
       <div class="ctl"><label for="progKey" title="Key of the progression, written for tenor sax">Key (written)</label><select id="progKey" class="mini" title="Key of the progression, written for tenor sax"></select></div>
+      <section class="card sec-card" id="progListCard" hidden aria-label="Progression lines list">
+      <div class="card-top">
+        <h2 class="card-h" id="progBoardTitle">Lines of the tune</h2>
+        <div class="sec-add">
+          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+            <span>Repeats</span>
+            <select id="progGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
+          </label>
+          <button type="button" id="progPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
+        </div>
+      </div>
+      <ol id="progList" class="list sec-list" aria-label="Lines of the tune: click a row to see it on the stave"></ol>
+    </section>
       <div class="ctl"><label for="compSel" title="How the piano plays the chords">Piano comping</label>
         <select id="compSel" class="mini" title="How the piano plays the chords">
           <option value="auto" selected>Auto (follows the drums)</option>
@@ -228,6 +257,9 @@
       </div>
       <div class="key-readout" id="progReadout"></div>
     </section>
+
+
+
 
     <section class="settings-block" id="settingsBlock" hidden aria-label="Settings">
       <p class="settings-lead">Sound and extras — these apply to whatever you practise.</p>
@@ -513,6 +545,7 @@
         <p class="lt-mic" id="ltMic" hidden></p>
       </div>
     </div>
+    <div class="lt-stave-wrap"><div class="lt-stave-cap" id="ltStaveCap"></div><div class="lt-stave" id="ltStave" aria-label="The notes in this exercise on the stave"></div></div>
     <div class="lt-traces">
       <div class="lt-tr"><span class="lt-tr-lab" title="How far your pitch is from the written note: up is sharp, down is flat. The green band is the steady zone.">Pitch (cents)</span><canvas id="ltPitchC" title="Live pitch trace in cents either side of the target note. The shaded band is the steady zone you set."></canvas></div>
       <div class="lt-tr"><span class="lt-tr-lab" title="How your volume moves during the hold, in decibels relative to the start (or to the swell target).">Volume (dB)</span><canvas id="ltDbC" title="Live volume trace. The shaded band is the steady zone; a dotted line appears when a swell, crescendo or diminuendo is set."></canvas></div>

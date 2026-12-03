@@ -89,6 +89,173 @@
   function preview() {
     const notes = buildNotes(), el = $('ltPreview'); if (!el) return;
     el.textContent = notes.length ? notes.map(midiName).join('  ·  ') : 'No notes yet — pick a start note or type a list (for example C4 D4 E4).';
+    if (typeof renderList === 'function' && !running()) renderList();
+  }
+
+  // ---------- playlist: one row per note (drag handle, number, tick, name, repeats, play, up/down) ----------
+  // The stave above the traces shows the same notes, one bar each: the selected row's bar is tinted when stopped,
+  // the note being held is red and its bar tinted while the exercise runs.
+  const LT_COLS = ['#6FC9D2', '#E8B04B', '#E58A73', '#8FBF7A', '#B39DDB', '#F2C14E', '#7FB3D5', '#D98CB3'];
+  let rows = [], rowSig = '', rowSel = 0, rowLit = -1, rowTarget = null, rowPage = -1;
+  const repsMap = {}, onMap = {};
+  const PER_PAGE = 8;
+  function syncRows() {
+    const base = buildNotes(), seen = {};
+    const ids = base.map((m) => { seen[m] = (seen[m] || 0) + 1; return m + '#' + seen[m]; });
+    const sig = ids.join(',');
+    if (sig === rowSig && rows.length === base.length) return false;
+    rowSig = sig;
+    rows = base.map((m, i) => ({ id: ids[i], midi: m, on: onMap[ids[i]] !== false, reps: Math.max(1, Math.min(8, +repsMap[ids[i]] || 1)) }));
+    if (rowSel >= rows.length) rowSel = Math.max(0, rows.length - 1);
+    return true;
+  }
+  // the notes to play, in order: all ticked rows (each repeated), or one row
+  function plan(target) {
+    const all = target == null || target === 'all';
+    const pick = all ? rows.map((r, i) => ({ r, i })).filter((x) => x.r.on) : [{ r: rows[target], i: target }].filter((x) => x.r);
+    const notes = [], rowOf = [];
+    pick.forEach(({ r, i }) => { for (let k = 0; k < (all ? r.reps : 1); k++) { notes.push(r.midi); rowOf.push(i); } });
+    return { notes, rowOf, single: !all };
+  }
+  function renderList(force) {
+    const list = $('ltList'); if (!list) return;
+    if ($('ltListCard')) $('ltListCard').hidden = false;
+    const changed = syncRows();
+    const title = $('ltBoardTitle'); if (title) title.textContent = 'Notes';
+    const greps = $('ltGroupReps');
+    if (greps && rows.length && rows.every((r) => r.reps === rows[0].reps)) greps.value = String(rows[0].reps);
+    const sig = rowSig + '|' + rows.map((r) => (r.on ? 1 : 0) + ':' + r.reps).join('') + '|' + cfg.hold + '|' + cfg.rest;
+    if (force || changed || list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      const sub = 'Hold ' + cfg.hold + ' s' + (cfg.rest ? ', then rest ' + cfg.rest + ' s' : '');
+      list.innerHTML = rows.length ? rows.map((r, i) => {
+        const nm = midiName(r.midi), col = LT_COLS[i % LT_COLS.length];
+        return '<li class="sec-item' + (r.on ? '' : ' off') + (i === rowSel ? ' sel' : '') + (running() && rowLit === i ? ' now' : '') + '" data-i="' + i + '" style="--c:' + col + '" draggable="false">'
+          + '<div class="r1">'
+          + '<span class="grip" title="Drag to change the order" aria-label="Drag to reorder">\u22EE\u22EE</span>'
+          + '<span class="sn" style="--c:' + col + '">' + (i + 1) + ':</span>'
+          + '<input type="checkbox" class="on" ' + (r.on ? 'checked ' : '') + 'data-a="on" title="Tick to include this note when you press Play all" aria-label="Include in Play all">'
+          + '<span class="nm" title="Written for tenor sax">' + nm + '</span>'
+          + '<button type="button" class="ib" data-a="play" data-state="play" title="Hold just this note (no count-in).">\u25B6</button>'
+          + '<select class="reps" data-a="reps" title="How many times this note is held when you press Play all." aria-label="Repeats for ' + nm + '">' + S.repsSelectHTML(r.reps) + '</select>'
+          + '</div>'
+          + '<div class="r2"><span class="ch-spell">' + sub + '</span>'
+          + '<button type="button" class="ib" data-act="up" title="Move up the list"' + (i === 0 ? ' disabled' : '') + '>\u2191</button>'
+          + '<button type="button" class="ib" data-act="down" title="Move down the list"' + (i === rows.length - 1 ? ' disabled' : '') + '>\u2193</button>'
+          + '</div></li>';
+      }).join('') : '<li class="sec-empty" style="padding:.4rem;color:var(--mist);font-size:.82em">No notes yet: pick a start note, or type a list.</li>';
+    }
+    markList(); drawStaveStrip(); showIdleNote(); setListLabels();
+  }
+  function markList() {
+    const list = $('ltList'); if (!list) return;
+    [...list.children].forEach((li) => {
+      const i = +li.dataset.i;
+      li.classList.toggle('sel', i === rowSel); li.classList.toggle('now', running() && i === rowLit);
+    });
+    const row = list.querySelector('.sec-item.now') || list.querySelector('.sec-item.sel');
+    if (row) row.scrollIntoView({ block: 'nearest' });
+  }
+  function setListLabels() {
+    const b = $('ltPlayAll');
+    if (b) { const on = running() && (rowTarget === 'all' || rowTarget == null); b.dataset.state = on ? 'stop' : 'play'; b.textContent = on ? '\u25A0 Stop' : '\u25B6 Play all'; }
+    document.querySelectorAll('#ltList [data-a="play"]').forEach((btn) => {
+      const li = btn.closest('.sec-item'); if (!li) return;
+      const on = running() && rowTarget === +li.dataset.i;
+      btn.dataset.state = on ? 'stop' : 'play'; btn.textContent = on ? '\u25A0' : '\u25B6';
+    });
+  }
+  function showIdleNote() {
+    if (running() || !rows.length) return;
+    const n = $('ltNow'); if (n && rows[rowSel]) n.textContent = midiName(rows[rowSel].midi);
+  }
+  function selectRow(i, quiet) {
+    if (i < 0 || i >= rows.length) return;
+    rowSel = i; markList(); drawStaveStrip(); if (!quiet) showIdleNote();
+  }
+  function moveRow(from, to) {
+    if (from < 0 || to < 0 || from >= rows.length || to >= rows.length || from === to) return;
+    const selId = rows[rowSel] && rows[rowSel].id;
+    const [x] = rows.splice(from, 1); rows.splice(to, 0, x);
+    rowSel = Math.max(0, rows.findIndex((r) => r.id === selId));
+    renderList(true);
+  }
+  function markNow(i) {   // the row being held (-1: none)
+    rowLit = i; if (i >= 0) rowSel = i;
+    markList(); drawStaveStrip(); setListLabels();
+  }
+  function playRow(i) {
+    if (running() && rowTarget === i) { stop('stopped'); return; }
+    if (running()) stop('stopped');
+    rowTarget = i; selectRow(i, true); start();
+  }
+  function playAll() {
+    if (running() && (rowTarget === 'all' || rowTarget == null)) { stop('stopped'); return; }
+    if (running()) stop('stopped');
+    rowTarget = 'all'; start();
+  }
+  // ---- the stave strip: one whole note per row, eight bars at a time ----
+  function drawStaveStrip() {
+    const el = $('ltStave'); if (!el || typeof Vex === 'undefined') return;
+    const fromList = !!(run && run.fromList);
+    const notes = fromList ? run.notes : rows.map((r) => r.midi);
+    const idx = running() ? (fromList ? run.i : rowLit) : rowSel;
+    const page = Math.max(0, Math.floor(Math.max(0, idx) / PER_PAGE));
+    const W = Math.max(200, el.clientWidth), VF = Vex.Flow;
+    const sig = [notes.join(','), page, W, fromList].join('|');
+    if (el.dataset.sig !== sig) {
+      el.dataset.sig = sig; el.innerHTML = ''; stNotes = [];
+      const a = page * PER_PAGE, b = Math.min(notes.length, a + PER_PAGE), n = b - a;
+      const cap = $('ltStaveCap'); if (cap) cap.textContent = notes.length ? (n === notes.length ? notes.length + ' note' + (notes.length === 1 ? '' : 's') : 'Notes ' + (a + 1) + '\u2013' + b + ' of ' + notes.length) : '';
+      if (n > 0) {
+        const H = Math.max(80, el.clientHeight || 108);
+        const r = new VF.Renderer(el, VF.Renderer.Backends.SVG); r.resize(W, H);
+        const ctx = r.getContext(), clefX = 46, bw = (W - 14 - clefX) / n, line0 = Math.round(H * 0.34);
+        const svg = el.querySelector('svg'); svg.setAttribute('class', 'lt-stave-svg');
+        for (let k = 0; k < n; k++) {
+          const m = notes[a + k], sp = S.writtenSpell(m);
+          const w = bw + (k === 0 ? clefX : 0), x = 6 + (k === 0 ? 0 : clefX + k * bw);
+          const st = new VF.Stave(x, 0, w, { space_above_staff_ln: line0 / 10, space_below_staff_ln: (H - line0 - 40) / 10 }); if (k === 0) st.addClef('treble');
+          st.setContext(ctx).draw();
+          const oct = Math.floor((m - sp.acc - LETTER_PC[sp.letter]) / 12) - 1;
+          const sn = new VF.StaveNote({ clef: 'treble', keys: [LETTERS[sp.letter].toLowerCase() + '/' + oct], duration: 'w' });
+          if (sp.acc) sn.addModifier(new VF.Accidental({ '-2': 'bb', '-1': 'b', '1': '#', '2': '##' }[sp.acc]), 0);
+          const v = new VF.Voice({ num_beats: 4, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT).addTickables([sn]);
+          new VF.Formatter().joinVoices([v]).format([v], Math.max(20, w - (k === 0 ? clefX : 0) - 16));
+          v.draw(ctx, st);
+          const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+          const bx = k === 0 ? x + clefX - 6 : x, by = 2;
+          Object.entries({ x: bx, y: by, width: w - (k === 0 ? clefX - 6 : 0), height: H - 4, rx: 5, class: 'lt-bar', 'data-i': a + k }).forEach(([q, val]) => rect.setAttribute(q, val));
+          svg.insertBefore(rect, svg.firstChild);
+          stNotes.push({ i: a + k, note: sn });
+        }
+      }
+    }
+    // marks: one red note and one tinted bar while running; the selected bar when stopped
+    const svg = el.querySelector('svg'); if (!svg) return;
+    svg.querySelectorAll('.lt-bar').forEach((r) => {
+      const i = +r.getAttribute('data-i');
+      r.classList.toggle('on', running() && i === idx); r.classList.toggle('sel', !running() && i === idx);
+    });
+    svg.querySelectorAll('.vf-stavenote.playing').forEach((x) => x.classList.remove('playing'));
+    if (running()) { const hit = stNotes.find((s) => s.i === idx); const g = hit && hit.note.getSVGElement && hit.note.getSVGElement(); if (g) g.classList.add('playing'); }
+  }
+  let stNotes = [];
+  function bindList() {
+    if (!$('ltList') || $('ltList').dataset.wired) return;
+    $('ltList').dataset.wired = '1';
+    S.wireRowList({
+      list: $('ltList'), select: (i) => selectRow(i), play: playRow, move: moveRow,
+      reps: (i, n) => { const r = rows[i]; if (r) { r.reps = n; repsMap[r.id] = n; } },
+      tick: (i, on) => { const r = rows[i]; if (r) { r.on = on; onMap[r.id] = on; } },
+    });
+    $('ltGroupReps').addEventListener('change', (e) => {
+      const n = Math.max(1, Math.min(8, +e.target.value || 1));
+      rows.forEach((r) => { r.reps = n; repsMap[r.id] = n; }); renderList(true);
+    });
+    $('ltPlayAll').addEventListener('click', playAll);
+    const st = $('ltStave');
+    if (st) st.addEventListener('click', (e) => { const r = e.target.closest && e.target.closest('.lt-bar'); if (r && !running()) selectRow(+r.getAttribute('data-i')); });
   }
 
   // ---------- drone (a quiet sine at concert pitch of the written target) ----------
@@ -191,6 +358,7 @@
   // ---------- run loop ----------
   function concertFreq(written) { return 440 * Math.pow(2, ((written + S.TRANSPOSE) - 69) / 12); }
   function setPhase(ph, midi) {
+    markNow(run.rowOf ? run.rowOf[Math.min(run.i, run.rowOf.length - 1)] : -1);
     run.phase = ph; run.t0 = performance.now(); traces = { pitch: [], db: [] }; run.samples = []; run.baseDb = null;
     const ring = $('ltArc'), lab = $('ltPhase'), name = $('ltNow'), nxt = $('ltNext');
     if (name) name.textContent = midiName(midi);
@@ -210,11 +378,14 @@
 
   async function start() {
     if (run && run.phase && run.phase !== 'done') { stop('stopped'); return; }
-    const notes = buildNotes(run && run.src ? run.src : cfg);
+    const own = !(run && run.src);
+    if (own) { syncRows(); if (rowTarget == null) rowTarget = 'all'; }
+    const pl = own ? plan(rowTarget) : null;
+    const notes = own ? pl.notes : buildNotes(run.src);
     if (!notes.length) { setMicMsg('Add some notes first (pick a start note, a scale, or type a list).', 'err'); return; }
     try { await Tone.start(); } catch (e) { /* */ }
     const src = run && run.src ? run.src : cfg;
-    run = { notes, i: (run && run.noteIndex >= 0 ? run.noteIndex : 0), phase: 'count', t0: performance.now(), hold: +(src.hold || cfg.hold), rest: +(src.rest || cfg.rest), drone: !!(src.drone ?? cfg.drone), messa: src.messa || cfg.messa, centsBand: +(src.centsBand || cfg.centsBand), dbBand: +(src.dbBand || cfg.dbBand), samples: [], scores: (run && run.scores) || [], fromList: !!(run && run.fromList), onDone: run && run.onDone, src, startedAt: Date.now() };
+    run = { notes, i: (run && run.noteIndex >= 0 ? run.noteIndex : 0), phase: 'count', t0: performance.now(), hold: +(src.hold || cfg.hold), rest: +(src.rest || cfg.rest), drone: !!(src.drone ?? cfg.drone), messa: src.messa || cfg.messa, centsBand: +(src.centsBand || cfg.centsBand), dbBand: +(src.dbBand || cfg.dbBand), samples: [], scores: (run && run.scores) || [], rowOf: pl ? pl.rowOf : null, skipCount: !!(pl && pl.single), fromList: !!(run && run.fromList), onDone: run && run.onDone, src, startedAt: Date.now() };
     cfg.drone = run.drone; cfg.messa = run.messa;
     $('ltGo').textContent = '■ Stop'; $('ltGo').classList.add('on');
     if (cfg.monitor) {
@@ -222,7 +393,7 @@
       if (!ok) setMicMsg(fileHint() || 'Microphone not available. The timer and drone will still run.', 'err');
       else setMicMsg('', '');
     } else setMicMsg('', '');
-    setPhase(run.i === 0 ? 'count' : 'hold', run.notes[run.i]);
+    setPhase(run.i === 0 && !run.skipCount ? 'count' : 'hold', run.notes[run.i]);
     if (run.i > 0) setPhase('hold', run.notes[run.i]); // playlist mid-group starts on that note, no count-in
     tick();
   }
@@ -233,6 +404,7 @@
     run = null;
     $('ltGo').textContent = '▶ Start'; $('ltGo').classList.remove('on');
     $('ltStage').dataset.phase = 'idle';
+    rowTarget = null; rowLit = -1; renderList(true);
     $('ltPhase').textContent = why === 'done' ? 'Finished' : 'Stopped';
     setArc(0);
     if (why === 'done') logSession(notes, hold, scores, startedAt, fromList);
@@ -312,20 +484,21 @@
     syncForm();
   }
   function addToList() {
-    const notes = buildNotes();
+    syncRows();
+    const notes = plan('all').notes;
     if (!notes.length) { setMicMsg('Add some notes first.', 'err'); return; }
     if (!window.__spl) return;
     window.__spl.add({ kind: 'longtones', hold: cfg.hold, rest: cfg.rest, drone: cfg.drone, messa: cfg.messa, centsBand: cfg.centsBand, dbBand: cfg.dbBand, notes: notes.map((midi) => ({ on: true, midi })) });
     if (window.__spl.tab) window.__spl.tab(true);
   }
 
-  function enter() { fillStart(); syncForm(); resize(); }
+  function enter() { fillStart(); bindList(); syncForm(); renderList(true); resize(); }
   function leave() { if (running() && !(run && run.fromList)) stop('stopped'); }
-  function resize() { if ($('ltPitchC')) { sizeCanvas($('ltPitchC')); sizeCanvas($('ltDbC')); redraw(); } }
+  function resize() { if ($('ltPitchC')) { sizeCanvas($('ltPitchC')); sizeCanvas($('ltDbC')); redraw(); } if ($('ltStave')) { $('ltStave').dataset.sig = ''; drawStaveStrip(); } }
 
   function bind() {
     if (!$('ltHold')) return;
-    fillStart();
+    fillStart(); bindList();
     ['ltHold', 'ltRest', 'ltCount', 'ltSeq', 'ltStart', 'ltCustom', 'ltDrone', 'ltMessa', 'ltCents', 'ltDb', 'ltMonitor'].forEach((id) => {
       const el = $(id); if (!el) return;
       el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' || el.type === 'number' ? 'change' : 'input', readForm);
@@ -337,5 +510,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 
-  window.__lt = { toggle, start, stop, run: runFromList, enter, leave, running, openFromList, buildNotes, cfg: () => cfg, scores: () => (run && run.scores) || [], phase: () => (run && run.phase) || 'idle', now: () => (run ? run.notes[run.i] : null) };
+  window.__lt = { rows: () => rows, selected: () => rowSel, playRow, playAll, moveRow, selectRow, toggle, start, stop, run: runFromList, enter, leave, running, openFromList, buildNotes, cfg: () => cfg, scores: () => (run && run.scores) || [], phase: () => (run && run.phase) || 'idle', now: () => (run ? run.notes[run.i] : null) };
 })();

@@ -3273,3 +3273,154 @@ body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-tuner {
   background: rgba(111, 201, 210, .22);
   box-shadow: 0 0 0 3px rgba(111, 201, 210, .3);
 }
+
+/* Play through keys: the row may wrap to a second line so Pause and Hold last note are always fully visible */
+body.sleeve-a3 .stave-chips .chip.thru-ctl { flex: 0 1 auto; flex-wrap: wrap; max-width: 100%; min-width: 0; row-gap: .2rem; }
+body.sleeve-a3 .stave-chips .chip.thru-ctl .thru-more { flex-wrap: wrap; row-gap: .2rem; max-width: 100%; }
+body.sleeve-a3 .stave-chips .chip.thru-ctl .thru-more .switch { flex: 0 0 auto; white-space: nowrap; }
+
+/* Progressions and Long tones playlists: same rows as the Chords inversions list */
+#progListCard{
+  --teal:#1F7F86;--teal-lt:#6FC9D2;--red:#C8352A;
+  border-top:1px solid var(--rule);padding-top:.55rem;margin-top:.15rem;
+  min-height:0;
+}
+#progListCard .card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+#progListCard .card-h{margin:0;font:400 1.15rem/1 var(--narrow);letter-spacing:.08em;text-transform:uppercase;color:#6FC9D2}
+#progListCard .sec-add{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}
+#progListCard .ch-greps{display:inline-flex;align-items:center;gap:.3rem;margin:0;font:700 .62em/1 var(--narrow);letter-spacing:.08em;text-transform:uppercase;color:var(--mist);cursor:pointer;white-space:nowrap}
+#progListCard select.reps{
+  width:auto;min-width:3.1rem;max-width:4rem;height:1.55rem;padding:.1em .2em;
+  flex:0 0 auto;background:#1a1916;border:1px solid var(--rule);color:var(--fg);
+  font:700 .78em/1 var(--narrow);box-shadow:none;color-scheme:dark;
+}
+#progListCard .btn{flex:0 0 auto;border:1px solid var(--mist);background:transparent;color:var(--fg);font:700 .7em/1 var(--narrow);letter-spacing:.1em;text-transform:uppercase;padding:.5em .6em;cursor:pointer}
+#progListCard .btn:hover:not(:disabled){background:var(--fg);color:var(--ink)}
+#progListCard .btn-red{background:var(--red);border-color:var(--red);color:#fff}
+#progListCard .btn-red:hover:not(:disabled){background:#E03A28;color:#fff}
+#progListCard .btn-red[data-state="stop"]{background:var(--verm,#E03A28);border-color:var(--verm,#E03A28)}
+#progListCard .list{list-style:none;margin:0;padding:0;overflow-y:auto;min-height:0;flex:1 1 auto}
+#progListCard .sec-list li.sec-item{display:block;padding:4px 4px 5px;cursor:pointer;border-left:3px solid transparent;border-top:1px solid var(--rule)}
+#progListCard .sec-list li.sec-item:first-child{border-top:0}
+#progListCard .sec-item:hover{background:rgba(240,235,220,.05)}
+#progListCard .sec-item .r1{display:flex;align-items:center;gap:5px;min-width:0}
+#progListCard .sec-item .sn{flex:0 0 auto;min-width:1.7em;font:700 .95em/1 var(--narrow);color:var(--c)}
+#progListCard .sec-item .on{flex:0 0 auto;margin:0;accent-color:var(--red);cursor:pointer;width:.9rem;height:.9rem}
+#progListCard .sec-item .nm{flex:0 0 auto;font-size:.88em;font-weight:700;color:var(--fg);white-space:nowrap}
+#progListCard .sec-item .ch-spell{flex:1 1 auto;min-width:0;font:italic 500 .82em/1.1 var(--serif);color:var(--mist);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#progListCard .sec-item .ib{flex:0 0 auto;width:1.7em;height:1.7em;padding:0;border:1px solid var(--rule);background:transparent;color:var(--fg);font-size:.8em;line-height:1;cursor:pointer}
+#progListCard .sec-item .ib:hover{background:var(--teal-lt);color:var(--ink);border-color:var(--teal-lt)}
+#progListCard .sec-item .ib[data-state="stop"]{background:var(--red);border-color:var(--red);color:#fff}
+#progListCard .sec-item.sel{background:rgba(111,201,210,.16);border-left-color:var(--teal-lt)}
+#progListCard .sec-item.now{background:rgba(224,58,40,.24);border-left-color:var(--red)}
+#progListCard .sec-item.off .nm,#progListCard .sec-item.off .ch-spell{opacity:.4;text-decoration:line-through}
+#progListCard[hidden]{display:none!important}
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3[data-mode="prog"] .select-col #progListCard:not([hidden]){
+    flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;
+  }
+}
+/* Main area: selected inversion / matrix group, large on the stave (not stacked cards) */
+#progListCard .grip{color:var(--mist);font-size:.8em;letter-spacing:-.2em;padding-right:.15em;cursor:grab;flex:0 0 auto;user-select:none}
+#progListCard .sec-item .r2{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:3px;padding-left:1.6em}
+#progListCard .sec-item.dragging{opacity:.4}
+#progListCard .sec-item.over-top{box-shadow:inset 0 2px 0 var(--teal-lt)}
+#progListCard .sec-item.over-bot{box-shadow:inset 0 -2px 0 var(--teal-lt)}
+#progListCard .card-top { flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+#progListCard .key-chords-side {
+  display: inline-flex;
+  width: auto;
+  margin: 0 auto 0 0;
+  text-align: center;
+  box-sizing: border-box;
+}
+#progListCard .sec-item .r2 { margin-top: 1px; padding-left: 1.6em; gap: 2px; }
+#progListCard .sec-item { padding-top: .18rem; padding-bottom: .18rem; }
+#progListCard .list.sec-list { overflow: auto; min-height: 0; }
+#ltListCard{
+  --teal:#1F7F86;--teal-lt:#6FC9D2;--red:#C8352A;
+  border-top:1px solid var(--rule);padding-top:.55rem;margin-top:.15rem;
+  min-height:0;
+}
+#ltListCard .card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;flex-wrap:wrap}
+#ltListCard .card-h{margin:0;font:400 1.15rem/1 var(--narrow);letter-spacing:.08em;text-transform:uppercase;color:#6FC9D2}
+#ltListCard .sec-add{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0}
+#ltListCard .ch-greps{display:inline-flex;align-items:center;gap:.3rem;margin:0;font:700 .62em/1 var(--narrow);letter-spacing:.08em;text-transform:uppercase;color:var(--mist);cursor:pointer;white-space:nowrap}
+#ltListCard select.reps{
+  width:auto;min-width:3.1rem;max-width:4rem;height:1.55rem;padding:.1em .2em;
+  flex:0 0 auto;background:#1a1916;border:1px solid var(--rule);color:var(--fg);
+  font:700 .78em/1 var(--narrow);box-shadow:none;color-scheme:dark;
+}
+#ltListCard .btn{flex:0 0 auto;border:1px solid var(--mist);background:transparent;color:var(--fg);font:700 .7em/1 var(--narrow);letter-spacing:.1em;text-transform:uppercase;padding:.5em .6em;cursor:pointer}
+#ltListCard .btn:hover:not(:disabled){background:var(--fg);color:var(--ink)}
+#ltListCard .btn-red{background:var(--red);border-color:var(--red);color:#fff}
+#ltListCard .btn-red:hover:not(:disabled){background:#E03A28;color:#fff}
+#ltListCard .btn-red[data-state="stop"]{background:var(--verm,#E03A28);border-color:var(--verm,#E03A28)}
+#ltListCard .list{list-style:none;margin:0;padding:0;overflow-y:auto;min-height:0;flex:1 1 auto}
+#ltListCard .sec-list li.sec-item{display:block;padding:4px 4px 5px;cursor:pointer;border-left:3px solid transparent;border-top:1px solid var(--rule)}
+#ltListCard .sec-list li.sec-item:first-child{border-top:0}
+#ltListCard .sec-item:hover{background:rgba(240,235,220,.05)}
+#ltListCard .sec-item .r1{display:flex;align-items:center;gap:5px;min-width:0}
+#ltListCard .sec-item .sn{flex:0 0 auto;min-width:1.7em;font:700 .95em/1 var(--narrow);color:var(--c)}
+#ltListCard .sec-item .on{flex:0 0 auto;margin:0;accent-color:var(--red);cursor:pointer;width:.9rem;height:.9rem}
+#ltListCard .sec-item .nm{flex:0 0 auto;font-size:.88em;font-weight:700;color:var(--fg);white-space:nowrap}
+#ltListCard .sec-item .ch-spell{flex:1 1 auto;min-width:0;font:italic 500 .82em/1.1 var(--serif);color:var(--mist);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ltListCard .sec-item .ib{flex:0 0 auto;width:1.7em;height:1.7em;padding:0;border:1px solid var(--rule);background:transparent;color:var(--fg);font-size:.8em;line-height:1;cursor:pointer}
+#ltListCard .sec-item .ib:hover{background:var(--teal-lt);color:var(--ink);border-color:var(--teal-lt)}
+#ltListCard .sec-item .ib[data-state="stop"]{background:var(--red);border-color:var(--red);color:#fff}
+#ltListCard .sec-item.sel{background:rgba(111,201,210,.16);border-left-color:var(--teal-lt)}
+#ltListCard .sec-item.now{background:rgba(224,58,40,.24);border-left-color:var(--red)}
+#ltListCard .sec-item.off .nm,#ltListCard .sec-item.off .ch-spell{opacity:.4;text-decoration:line-through}
+#ltListCard[hidden]{display:none!important}
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3[data-mode="longtones"] .select-col #ltListCard:not([hidden]){
+    flex:1 1 auto;min-height:0;overflow:hidden;display:flex;flex-direction:column;
+  }
+}
+/* Main area: selected inversion / matrix group, large on the stave (not stacked cards) */
+#ltListCard .grip{color:var(--mist);font-size:.8em;letter-spacing:-.2em;padding-right:.15em;cursor:grab;flex:0 0 auto;user-select:none}
+#ltListCard .sec-item .r2{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin-top:3px;padding-left:1.6em}
+#ltListCard .sec-item.dragging{opacity:.4}
+#ltListCard .sec-item.over-top{box-shadow:inset 0 2px 0 var(--teal-lt)}
+#ltListCard .sec-item.over-bot{box-shadow:inset 0 -2px 0 var(--teal-lt)}
+#ltListCard .card-top { flex-wrap: wrap; align-items: center; gap: .25rem .4rem; }
+#ltListCard .key-chords-side {
+  display: inline-flex;
+  width: auto;
+  margin: 0 auto 0 0;
+  text-align: center;
+  box-sizing: border-box;
+}
+#ltListCard .sec-item .r2 { margin-top: 1px; padding-left: 1.6em; gap: 2px; }
+#ltListCard .sec-item { padding-top: .18rem; padding-bottom: .18rem; }
+#ltListCard .list.sec-list { overflow: auto; min-height: 0; }
+
+/* the lists sit inside their settings cards, straight after the choices that fill them */
+body.sleeve-a3 .select-col #progCard > #progListCard { flex: 1 1 100%; min-width: 0; margin-top: .1rem; }
+body.sleeve-a3 .select-col #progListCard .list.sec-list,
+body.sleeve-a3 .select-col #ltListCard .list.sec-list { max-height: 10.6rem; overflow-y: auto; }
+body.sleeve-a3 .select-col #ltCard > #ltListCard { margin: .5rem 0; }
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3[data-mode="prog"] .select-col #progListCard:not([hidden]),
+  body.sleeve-a3[data-mode="longtones"] .select-col #ltListCard:not([hidden]) { flex: 0 0 auto; display: flex; flex-direction: column; overflow: visible; }
+}
+#progListCard .sec-item .r2 .ch-spell, #ltListCard .sec-item .r2 .ch-spell { flex: 1 1 auto; text-align: left; margin-right: auto; }
+#progListCard .sec-item .nm, #ltListCard .sec-item .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#progListCard .sec-item select.reps, #ltListCard .sec-item select.reps { flex: 0 0 auto; }
+
+/* Long tones: the notes on a stave, one bar each */
+.lt-stave-wrap{flex:0 0 auto;margin-top:.35rem;position:relative}
+.lt-stave-cap{font:700 .62rem/1 var(--narrow);letter-spacing:.1em;text-transform:uppercase;color:#7a756a;margin-bottom:.1rem}
+.lt-stave{height:108px;background:#fffdf7;border:1px solid #c9c2b1;overflow:hidden}
+.lt-stave svg{display:block;width:100%;height:100%}
+.lt-stave .lt-bar{fill:transparent;transition:fill .08s;cursor:pointer}
+.lt-stave .lt-bar.sel{fill:rgba(111,201,210,.2)}
+.lt-stave .lt-bar.on{fill:var(--green-wash,rgba(62,174,72,.22))}
+.lt-stave .vf-stavenote.playing, .lt-stave .vf-stavenote.playing *{fill:#C8352A;stroke:#C8352A}
+/* tighter rows so the whole name fits in the narrow left panel */
+#progListCard .sec-item .r1, #ltListCard .sec-item .r1 { gap: 3px; }
+#progListCard select.reps, #ltListCard select.reps { min-width: 0; width: 2.6rem; padding: .1em 0 .1em .15em; }
+#progListCard .sec-item .sn, #ltListCard .sec-item .sn { min-width: 1.35em; }
+#progListCard .sec-item .ib, #ltListCard .sec-item .ib { width: 1.5em; }
+#progListCard .grip, #ltListCard .grip { padding-right: 0; }
+#progListCard .sec-item .nm, #ltListCard .sec-item .nm { flex: 1 1 auto; min-width: 3.2em; }
