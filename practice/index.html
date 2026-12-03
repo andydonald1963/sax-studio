@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenor Sax Studio – note explorer</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="sleeve-a3" data-mode="scales">
+
+<div class="club">
+<div class="sleeve">
+<div class="album">
+
+<aside class="select-col" id="selectCol" aria-label="Key, pattern and settings">
+    <div class="spl-tabs" role="tablist" aria-label="Side panel">
+      <button type="button" role="tab" id="splTabSet" class="spl-tab on" aria-selected="true" title="Choose what to practise: scales and patterns, chords, progressions or long tones">Practise</button>
+      <button type="button" role="tab" id="splTabList" class="spl-tab" aria-selected="false" title="Your saved scales, one at a time: pick a scale type and you’ll see its keys, like the sections of a song. Play runs just that scale.">My scales <span id="splCount" class="spl-count"></span></button>
+      <button type="button" role="tab" id="splTabPrefs" class="spl-tab" aria-selected="false" title="Drums, metronome, sound, the stave, keyboard help and credits">Settings</button>
+    </div>
+    <section class="spl-panel" id="splPanel" hidden aria-label="Scales">
+      <div class="spl-pick" id="splPick">
+        <label class="spl-pick-lab" for="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe.">Scale</label>
+        <select id="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe."></select>
+      </div>
+      <div class="spl-top">
+        <button type="button" id="splAdd" class="pill" title="Save the scale, pattern and tempo that are set now as its own scale. It won’t be stacked under the others: you pick it from the Scale menu and practise it on its own">＋ Add current settings</button>
+        <select id="splAddHow" class="mini" title="How to set the keys of a new scale: just the key on the Practise tab, or that key plus the others round the cycle of 4ths or 5ths, chromatic up or down, or in a random order"></select>
+        <select id="splPreset" class="mini" title="Start a ready-made scale (it is shown on its own, not added under the others)"><option value="">Add a preset…</option></select>
+      </div>
+      <ol id="splList" class="spl-list" aria-label="Keys of the chosen scale. Tick the keys to play, drag or use ↑ ↓ to reorder"></ol>
+      <p class="spl-empty" id="splEmpty">Nothing here yet. Pick a scale type above, or save your current settings, or choose a preset. Only one scale is shown at a time, like a song.</p>
+      <div class="spl-now" id="splNow" aria-live="polite">Stopped</div>
+      <div class="spl-ctl">
+        <button type="button" id="splPrev" class="pill" title="Previous key in this scale">◀ Prev</button>
+        <button type="button" id="splPlay" class="action spl-play" title="Play the ticked keys of this scale, in the order shown, each the set number of times (Space stops)">▶ Play</button>
+        <button type="button" id="splNext" class="pill" title="Next key in this scale">Next ▶</button>
+      </div>
+      <div class="spl-ctl spl-ctl2">
+        <label class="switch" title="Start this scale again from the top when it ends"><input type="checkbox" id="splLoop"> <span>Loop this scale</span></label>
+        <button type="button" id="splExport" class="pill" title="Download the list as a small .json file to keep or share">Export</button>
+        <button type="button" id="splImport" class="pill" title="Load a list from a .json file (replaces the current list)">Import</button>
+        <input type="file" id="splFile" accept=".json,application/json" hidden>
+      </div>
+    </section>
+    <div class="ctl mode-ctl" id="practiseChoice">
+      <span class="ctl-label practise-label">What to practise</span>
+      <div class="seg mode-seg cat-seg" id="modeSeg">
+        <button type="button" title="Practise scales and patterns in any key" data-v="scales" class="on">Scales &amp; Patterns</button>
+        <button type="button" title="Study one chord and its inversions" data-v="chords">Chords</button>
+        <button type="button" title="Play along with chord progressions" data-v="prog">Progressions</button>
+        <button type="button" title="Long tones: hold each note for a set time, with an optional drone and a pitch and volume trace" data-v="longtones">Long tones</button>
+      </div>
+    </div>
+
+    <section class="card scalebar" id="scalesCard" aria-label="Key and scale">
+      <div class="ctl">
+        <label for="scaleSel" title="Every scale in one list: major and its modes, minor, blues and pentatonic, and the symmetric scales">Scale</label>
+        <select id="scaleSel" title="Every scale in one list: major and its modes, minor, blues and pentatonic, and the symmetric scales"></select>
+      </div>
+      <div class="ctl">
+        <label for="keySel" title="The key (root note) of the scale, written for tenor sax">Key</label>
+        <select id="keySel" title="The key (root note) of the scale, written for tenor sax"></select>
+      </div>
+      <div class="ctl" id="minorFormCtl" hidden>
+        <span class="ctl-label">Minor form</span>
+        <div class="seg" id="formSeg" title="Which form of the minor scale to use">
+          <button data-v="natural" class="on">Natural</button>
+          <button data-v="harmonic">Harmonic</button>
+          <button data-v="melodic">Melodic</button>
+        </div>
+      </div>
+      <div class="ctl" id="dimFormCtl" hidden>
+        <span class="ctl-label">Diminished</span>
+        <div class="seg" id="dimSeg" title="Which diminished scale: half step first or whole step first">
+          <button data-v="hw" class="on">Half-whole</button>
+          <button data-v="wh">Whole-half</button>
+        </div>
+      </div>
+      <div class="ctl scale-only" hidden>
+        <label for="patternSel">Pattern</label>
+        <select id="patternSel" class="mini" title="Practice patterns by style; choosing one suggests a rhythm and drum groove (you can change them)"></select>
+      </div>
+      <div class="ctl" id="chromSpellCtl" hidden>
+        <span class="ctl-label">Chromatic spelling</span>
+        <div class="seg" id="chromSpellSeg" title="How sharps and flats are written in the chromatic scale">
+          <button data-v="auto" class="on" title="Sharps going up, flats coming down">♯ up · ♭ down</button>
+          <button data-v="sharp">All ♯</button>
+          <button data-v="flat">All ♭</button>
+        </div>
+      </div>
+      <div class="ctl" id="updownCtl">
+        <label class="switch" title="Play up to the top note and back down again"><input type="checkbox" id="upDown" checked title="Play up to the top note and back down again"> <span>Up and back down</span></label>
+        <label class="switch" title="Extend the scale up to written C7 (altissimo)"><input type="checkbox" id="altissimo" title="Extend the scale up to written C7 (altissimo)"> <span>Altissimo</span></label>
+      </div>
+      <div class="key-readout" id="keyReadout"></div>
+      <div class="spl-add-row">
+        <button type="button" id="splAddHere" class="pill spl-add-here" title="Save this scale and pattern as its own scale, so you can practise it on its own (it is not stacked under the others)">＋ Add this scale</button>
+        <select id="splAddHowHere" class="mini" title="How to add the keys: just this key, or this key plus the others round the cycle of 4ths or 5ths, chromatic up or down, or in a random order"></select>
+      </div>
+    </section>
+
+    <section class="card lt-card" id="ltCard" hidden aria-label="Long tones settings">
+      <h2 class="spl-h">Long tones</h2>
+      <p class="lt-lead">Hold each note, rest, then move on. The timer and drone work anywhere; pitch and volume traces need the app on localhost.</p>
+      <div class="ctl"><label for="ltHold" title="How long to hold each note">Hold</label>
+        <input id="ltHold" type="range" min="4" max="30" step="1" value="8" title="How long to hold each note, in seconds (4–30)">
+        <span id="ltHoldN" class="lt-n">8 s</span></div>
+      <div class="ctl"><label for="ltRest" title="Silent time between notes">Rest</label>
+        <input id="ltRest" type="range" min="0" max="15" step="0.5" value="3" title="Silent time between notes, in seconds">
+        <span id="ltRestN" class="lt-n">3 s</span></div>
+      <div class="ctl"><label for="ltCount" title="How many notes to play in the sequence">Notes</label>
+        <input id="ltCount" type="number" min="1" max="24" value="8" title="How many notes to play in the sequence (1–24)"></div>
+      <div class="ctl"><label for="ltSeq" title="How the notes are chosen">Sequence</label>
+        <select id="ltSeq" title="Chromatic up or down from a start note, the scale chosen under Scales &amp; Patterns, or a list you type (written tenor pitch names, for example C4 D4 E4)">
+          <option value="chrom-up">Chromatic up from a start note</option>
+          <option value="chrom-down">Chromatic down from a start note</option>
+          <option value="scale">The current scale, going up</option>
+          <option value="custom">A list I type</option>
+        </select></div>
+      <div class="ctl" id="ltStartRow"><label for="ltStart" title="First note of the sequence, written for tenor sax">Start note</label>
+        <select id="ltStart" title="First note of the sequence, written for tenor sax (B♭ pitch)"></select></div>
+      <div class="ctl" id="ltCustomRow" hidden><label for="ltCustom" title="Written tenor note names, separated by spaces or commas">Note list</label>
+        <input id="ltCustom" type="text" placeholder="C4 D4 E4 F4" title="Written tenor note names (for example C4, E♭4, F#4), separated by spaces or commas"></div>
+      <p class="lt-preview" id="ltPreview" title="The notes this exercise will play"></p>
+      <div class="ctl"><label class="switch" title="Play a quiet reference tone at concert pitch for each written note"><input type="checkbox" id="ltDrone" checked> <span>Drone (reference tone)</span></label></div>
+      <div class="ctl"><label class="switch" title="Listen through the microphone and draw pitch and volume traces (needs localhost)"><input type="checkbox" id="ltMonitor" checked> <span>Monitor pitch and volume</span></label></div>
+      <div class="ctl"><label for="ltMessa" title="How the target volume behaves during the hold">Volume shape</label>
+        <select id="ltMessa" title="Steady: keep the same volume. Swell (messa di voce): start quieter, grow, then fade. Crescendo: get louder. Diminuendo: get quieter.">
+          <option value="steady">Steady volume</option>
+          <option value="swell">Swell (messa di voce)</option>
+          <option value="cresc">Crescendo</option>
+          <option value="dim">Diminuendo</option>
+        </select></div>
+      <div class="ctl"><label for="ltCents" title="How many cents either side of the target counts as a steady pitch">Pitch zone</label>
+        <select id="ltCents" title="The shaded band on the pitch trace: how many cents either side of the note counts as steady (±10 cents is a good starting point)">
+          <option value="5">±5 cents</option><option value="10" selected>±10 cents</option><option value="15">±15 cents</option><option value="20">±20 cents</option>
+        </select></div>
+      <div class="ctl"><label for="ltDb" title="How many decibels either side of the target counts as a steady volume">Volume zone</label>
+        <select id="ltDb" title="The shaded band on the volume trace: how many decibels either side of the target counts as steady">
+          <option value="2">±2 dB</option><option value="3" selected>±3 dB</option><option value="5">±5 dB</option><option value="8">±8 dB</option>
+        </select></div>
+      <button type="button" id="ltAddList" class="pill" title="Add this long-tones exercise to the Scale play list, with one row per note">＋ Add to scale play list</button>
+    </section>
+
+    <section class="card scalebar" id="chordsCard" aria-label="Chords" hidden>
+      <div class="ctl"><label for="drillSel" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">Chord-tone drill</label><select id="drillSel" class="mini" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">
+        <option value="" title="Practise the chord from the inversions list, or as the inversion matrix — pick a row to see it on the stave, and loop it like a section in Transcribe">Off · inversions list</option>
+        <option value="diat" title="A 7th arpeggio on every note of the major scale: Imaj7, ii m7, iii m7, IVmaj7, V7, vi m7, viiø7">Major scale 7th arpeggios</option>
+        <option value="36251" title="iiiø7 – VI7 – ii m7 – V7 – Imaj7 as arpeggios; say each chord name in your head as you play it">3-6-2-5-1 arpeggios</option>
+        <option value="tune" title="The 7th arpeggio of each chord of Autumn Leaves, one chord per bar">Arpeggiate a tune's chords (Autumn Leaves)</option>
+        <option value="horn" title="A non-stop crotchet line through the Autumn Leaves changes, always going one way and turning round at the top and bottom of the horn">Up and down the horn (bonus)</option>
+      </select></div>
+      <div class="ctl drill-opt" data-d="diat" hidden><label class="switch" title="Begin on the 4th chord (IV V vi vii I ii iii) so each chord type comes up early"><input type="checkbox" id="drillStart4" title="Begin on the 4th chord (IV V vi vii I ii iii) so each chord type comes up early"> <span>Start on 4th degree</span></label></div>
+      <div class="ctl drill-opt" data-d="36251" hidden><label class="switch" title="Up the first arpeggio, down the next from its 3rd, and so on, so each chord leads smoothly into the next"><input type="checkbox" id="drillSmooth" title="Up the first arpeggio, down the next from its 3rd, and so on, so each chord leads smoothly into the next"> <span>Smooth voice-leading</span></label></div>
+      <div class="ctl drill-opt" data-d="all" hidden><label for="drillThru" title="Play the drill in this key only, or carry on through all 12 keys">Keys</label><select id="drillThru" class="mini" title="Play the drill in this key only, or carry on through all 12 keys">
+        <option value="one" title="Just the key chosen above">This key only</option>
+        <option value="sharps" title="All 12 keys clockwise round the circle, each adding a sharp">All 12, adding sharps (C G D A…)</option>
+        <option value="flats" title="All 12 keys anticlockwise round the circle, each adding a flat">All 12, adding flats (C F B♭ E♭…)</option>
+      </select></div>
+      <div class="ctl drill-opt" data-d="all" hidden><label class="switch" title="Soft piano chords under the drill so you hear each chord change"><input type="checkbox" id="drillPiano" checked title="Soft piano chords under the drill so you hear each chord change"> <span>Piano chords underneath</span></label></div>
+      <div class="ctl"><label for="chordRoot" id="chordRootLabel" title="Root note of the chord, written for tenor sax">Root (written)</label><select id="chordRoot" class="mini" title="Root note of the chord, written for tenor sax"></select></div>
+      <div class="ctl chord-single"><label for="chordQual" title="Type of chord: major, minor, seventh and so on">Quality</label><select id="chordQual" class="mini" title="Type of chord: major, minor, seventh and so on"></select></div>
+      <div class="ctl chord-single chord-legacy" hidden><span class="ctl-label">Inversion</span>
+        <div class="seg" id="invSeg" title="Which chord note is at the bottom">
+          <button data-v="0" class="on">Root</button><button data-v="1">1st</button><button data-v="2">2nd</button><button data-v="3">3rd</button>
+        </div>
+      </div>
+      <div class="ctl chord-single chord-legacy" hidden><label class="switch" title="After the piano chord, the sax plays the chord one note at a time"><input type="checkbox" id="chordArp" checked title="After the piano chord, the sax plays the chord one note at a time"> <span>Arpeggiate on sax</span></label></div>
+      <div class="ctl chord-single"><label class="switch" title="Play each inversion up, then back down again"><input type="checkbox" id="chordUpDown" checked title="Play each inversion up, then back down again"> <span>Up and back down</span></label></div>
+      <div class="ctl"><label class="switch" title="Keep repeating the list, or the card you are looping, until you press Stop"><input type="checkbox" id="chordLoop" checked title="Keep repeating the list, or the card you are looping, until you press Stop"> <span>Repeat</span></label></div>
+      <div class="key-readout" id="chordReadout"></div>
+    </section>
+
+    <section class="card sec-card" id="chordInvCard" hidden aria-label="Inversions list">
+      <div class="card-top">
+        <h2 class="card-h" id="chordBoardTitle">Inversions</h2>
+        <button type="button" class="key-chords-btn key-chords-side" id="keyChordsSideBtn" title="The seven chords that belong to the key you have chosen, written for tenor">Chords in this key</button>
+        <div class="sec-add">
+          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+            <span>Repeats</span>
+            <select id="chordGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+              <option value="1" selected>×1</option>
+              <option value="2">×2</option>
+              <option value="3">×3</option>
+              <option value="4">×4</option>
+              <option value="5">×5</option>
+              <option value="6">×6</option>
+              <option value="7">×7</option>
+              <option value="8">×8</option>
+            </select>
+          </label>
+          <button type="button" id="chordPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
+        </div>
+      </div>
+      <ol id="chordList" class="list sec-list" aria-label="Inversions: click a row to see it on the stave"></ol>
+    </section>
+
+    <section class="card scalebar" id="progCard" aria-label="Chord progressions" hidden>
+      <div class="ctl"><label for="progSel" title="Choose a chord progression to practise over">Progression</label><select id="progSel" class="mini" title="Choose a chord progression to practise over"></select></div>
+      <div class="ctl"><label for="progKey" title="Key of the progression, written for tenor sax">Key (written)</label><select id="progKey" class="mini" title="Key of the progression, written for tenor sax"></select></div>
+      <div class="ctl"><label for="compSel" title="How the piano plays the chords">Piano comping</label>
+        <select id="compSel" class="mini" title="How the piano plays the chords">
+          <option value="auto" selected>Auto (follows the drums)</option>
+          <option value="sustain">Sustained</option>
+          <option value="charleston">Charleston (1, &amp;2)</option>
+          <option value="four">Four to the bar</option>
+          <option value="bossa">Bossa</option>
+        </select>
+      </div>
+      <div class="ctl"><span class="ctl-label">Sax plays</span>
+        <div class="seg" id="progSaxSeg" title="What the sax plays over the chords">
+          <button data-v="none" title="The sax sits out, so you can play the changes yourself.">Nothing</button><button data-v="guide" class="on" title="Guide tones are the 3rd and 7th of each chord. They tell you the quality of the chord (major, minor or dominant) and often move by a step into the next one — a smooth first path through the changes.">Guide tones</button><button data-v="tones" title="Chord tones are the 1st, 3rd, 5th and 7th — the full shape of the chord, played up and down.">Chord tones</button>
+        </div>
+      </div>
+      <div class="ctl"><label class="switch" title="Show the name of a scale that fits each chord — the notes that will sound at home over it."><input type="checkbox" id="showScales" checked title="Show the name of a scale that fits each chord — the notes that will sound at home over it."> <span>Show a scale for each chord</span></label></div>
+      <div class="ctl"><label class="switch" title="Play the piano chords"><input type="checkbox" id="pianoOn" checked title="Play the piano chords"> <span>Piano chords</span></label></div>
+      <div class="ctl"><label class="switch" title="Repeat the chosen bars until you press Stop"><input type="checkbox" id="progLoop" checked title="Repeat the chosen bars until you press Stop"> <span>Loop</span></label>
+        <label for="progFrom" class="ctl-label" title="First bar of the section to play">bars</label><select id="progFrom" class="mini" title="First bar of the section to play"></select>
+        <label for="progTo" class="ctl-label" title="Last bar of the section to play">to</label><select id="progTo" class="mini" title="Last bar of the section to play"></select></div>
+      <div class="custom-row" id="customRow" hidden>
+        <label for="customProg" class="ctl-label" title="Type your own chords, with bars separated by |">Your progression</label>
+        <input id="customProg" type="text" spellcheck="false" value="Dm7 G7 | Cmaj7 | Am7 D7 | Dm7 G7" title="Type your own chords, with bars separated by |">
+        <div class="seg" id="customAsSeg" title="Whether your chord symbols are concert pitch or written for tenor"><button data-v="concert" class="on">Concert symbols</button><button data-v="written">Written (tenor)</button></div>
+        <button id="customApply" class="pill" title="Use the chords you typed">Use</button>
+        <span class="small" id="customMsg">Bars separated by |, up to 4 chords per bar, e.g. Cm7 F7 | B♭maj7 (b and # work too).</span>
+      </div>
+      <div class="key-readout" id="progReadout"></div>
+    </section>
+
+    <section class="settings-block" id="settingsBlock" hidden aria-label="Settings">
+      <p class="settings-lead">Sound and extras — these apply to whatever you practise.</p>
+    <details class="acc acc-drums">
+      <summary><span class="acc-label">Drums</span><span class="acc-val" data-acc="acc-drums"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <section class="card scalebar side-group drums-group" aria-label="Drums">
+      <div class="ctl drum-select">
+      <label for="drumSel" title="Style of the drum groove">Drum style</label>
+      <select id="drumSel" class="mini" aria-label="Drum style" title="Style of the drum groove"></select>
+    </div>
+      <div class="ctl"><label class="switch" title="Play the drum groove along with the music"><input type="checkbox" id="drumsOn" title="Play the drum groove along with the music"> <span>Drums while playing</span></label></div>
+      <div class="ctl vol-row"><label for="drumVol" class="ctl-label" title="How loud the drums are">Drum volume</label>
+          <input id="drumVol" type="range" min="-30" max="6" step="1" value="-6" title="How loud the drums are"></div>
+      <div class="ctl"><button id="drumsBtn" class="pill" title="Play just the drum groove, without the sax">▶ Drums only</button> <span class="small" id="drumNote"></span></div>
+    </section>
+      </div>
+    </details>
+
+    <details class="acc acc-metro">
+      <summary><span class="acc-label">Metronome sound</span><span class="acc-val" data-acc="acc-metro"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <section class="card scalebar side-group metro-group" aria-label="Metronome sound">
+            <div class="ctl"><label class="switch" title="Click only on beats 2 and 4, like a jazz hi-hat"><input type="checkbox" id="twoFour" title="Click only on beats 2 and 4, like a jazz hi-hat"> <span>Click on beats 2 &amp; 4 only</span></label></div>
+      <div class="ctl vol-row"><label for="clickVol" class="ctl-label" title="How loud the metronome click is">Click volume</label>
+          <input id="clickVol" type="range" min="-36" max="0" step="1" value="-8" title="How loud the metronome click is"></div>
+      <div class="ctl"><button id="metroBtn" class="pill" title="Play just the metronome click, without the sax">▶ Metronome only</button></div>
+    </section>
+      </div>
+    </details>
+
+    <details class="acc acc-sound">
+      <summary><span class="acc-label">Sound &amp; stave</span><span class="acc-val" data-acc="acc-sound"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <section class="card controls" aria-label="Settings">
+      <div class="ctl">
+        <label for="volume" title="Overall volume of the sax">Volume</label>
+        <input id="volume" type="range" min="-30" max="6" step="1" value="-6" title="Overall volume of the sax">
+        <span id="volVal" class="small">-6 dB</span>
+      </div>
+      <div class="ctl">
+        <span class="ctl-label">Tone</span>
+        <div class="seg" role="radiogroup" id="toneSeg" title="Which saxophone recording to use: mellow, full or with vibrato">
+          <button data-v="nv_soft" class="on">Mellow</button>
+          <button data-v="nv_strong">Full</button>
+          <button data-v="vib">Vibrato</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-label">Note names</span>
+        <div class="seg" id="spellSeg" title="Use flats or sharps when naming single notes">
+          <button data-v="flat" class="on">♭ Flats</button>
+          <button data-v="sharp">♯ Sharps</button>
+        </div>
+      </div>
+      <div class="ctl">
+        <span class="ctl-label">Stave shows</span>
+        <div class="seg" id="viewSeg" title="Show the notes as written for tenor sax, or as they actually sound (concert pitch)">
+          <button data-v="written" class="on">Written (B♭)</button>
+          <button data-v="concert">Concert pitch</button>
+        </div>
+      </div>
+    </section>
+      </div>
+    </details>
+    <details class="acc acc-help">
+      <summary><span class="acc-label">Keyboard help</span><span class="acc-val" data-acc="acc-help"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <section class="card keys-help">
+    <p class="small">Click or touch and hold a key to sustain. Keys are labelled with <strong>written</strong> pitch.</p>
+    <div class="help">
+      <div><strong>Computer keyboard:</strong> <kbd>A</kbd> <kbd>W</kbd> <kbd>S</kbd> <kbd>E</kbd> <kbd>D</kbd> <kbd>F</kbd> <kbd>T</kbd> <kbd>G</kbd> <kbd>Y</kbd> <kbd>H</kbd> <kbd>U</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>O</kbd> <kbd>L</kbd> <kbd>P</kbd> <kbd>;</kbd> play chromatically from written <strong id="octBase">C4</strong>. <kbd>Z</kbd>/<kbd>X</kbd> shift octave. <kbd>←</kbd>/<kbd>→</kbd> step a semitone, <kbd>R</kbd> replays the current note. <kbd>Space</kbd> plays / stops the exercise (with count-in). <kbd>Esc</kbd> cancels loop selection.</div>
+      <div id="midiStatus" class="small">Web MIDI: checking…</div>
+      <div class="ctl inline">
+        <span class="ctl-label">MIDI input is</span>
+        <div class="seg" id="midiSeg" title="Whether notes from a MIDI keyboard are read as written or concert pitch">
+          <button data-v="written" class="on">Written</button>
+          <button data-v="concert">Concert</button>
+        </div>
+      </div>
+    </div>
+  </section>
+      </div>
+    </details>
+    <details class="acc acc-about">
+      <summary><span class="acc-label">Credits</span><span class="acc-val" data-acc="acc-about"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <footer class="side-footer">
+  Sound: tenor saxophone and drum recordings from the <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">Versilian Community Sample Library</a> (CC0); piano: <a href="https://archive.org/details/SalamanderGrandPianoV3" target="_blank" rel="noopener">Salamander Grand Piano V3</a> by Alexander Holm (CC BY 3.0). Built with <a href="https://tonejs.github.io/" target="_blank" rel="noopener">Tone.js</a> and <a href="https://www.vexflow.com/" target="_blank" rel="noopener">VexFlow</a>.
+  Sleeve design is an original homage; the Nightside label and NS–7101 are fictitious.
+</footer>
+      </div>
+    </details>
+    </section>
+  </aside>
+
+<div class="sleeve-slot">
+<div class="lp-sleeve cover59">
+  <button type="button" id="sideToggle" class="side-tab" aria-controls="selectCol" aria-expanded="true" title="Hide the side panel"><span class="side-tab-arrow" aria-hidden="true">‹</span><span class="side-tab-label">Panel</span></button>
+  <header class="c-top">
+    <span class="cat-box">NS–7101</span>
+    <span class="stereo-wide">Stereo</span>
+    <div class="status-wrap c-status">
+      <div id="status" class="status loading" role="status">Loading sax samples…</div>
+      <button type="button" id="audioState" class="audio-state off" title="Audio engine state – click to enable sound and play a test tone">🔇 Sound: off</button>
+    </div>
+    <div class="nightside-box">
+      <span class="nightside-name">Nightside</span>
+      <span class="nightside-prod">Jazz Learning Records</span>
+    </div>
+  </header>
+  <div class="c-hero">
+    <div class="c-title">
+      <h1 class="c-word" aria-label="Tenor Sax Studio"><span class="c-tenor">Tenor</span><span class="c-sax">Sax</span></h1>
+      <div class="c-photo" aria-hidden="true"><img src="cover-sax-duotone.jpg" alt=""></div>
+      <span class="c-studio" aria-hidden="true">studio!</span>
+    </div>
+    <div class="c-wheel tools-scale">
+      <div class="key-wheel tools-scale" id="keyWheel">
+          <div class="kw-ring" id="kwRing" title="Key wheel: outer ring = major keys, inner ring = their relative minors. Click one to practise in that key (the Key menu follows)"></div>
+          <div class="kw-foot"><span class="kw-foot-k">Order:</span><div class="seg kw-order" id="kwOrderSeg" title="How the twelve keys are arranged round the wheel">
+            <button type="button" data-v="fifths" class="on" title="Circle of fifths: clockwise from C each key adds a sharp (C, G, D, A …); anticlockwise each adds a flat (C, F, B♭, E♭ …)">Fifths</button>
+            <button type="button" data-v="chrom" title="Chromatic: the major keys go up a semitone at a time clockwise (C, D♭, D …), each with its relative minor inside">Chromatic</button>
+          </div>
+          <span class="kw-hint" id="kwHint" aria-hidden="true">↻ adds a ♯</span></div>
+          <div class="kw-playcap" id="kwPlayCap" hidden title="While the exercise plays, the wheel shows all 12 notes in chromatic order like a tuner: the lit segment is the note sounding now, dots mark the scale and the lines show its shape">Notes as you play</div>
+        </div>
+    </div>
+  </div>
+  <div class="c-tuner" id="tunerRibbon" role="group" aria-label="Tuner">
+    <label class="switch tn-toggle" title="Listen through your microphone and show the note you are playing, in written tenor pitch"><input type="checkbox" id="tunerOn" title="Listen through your microphone and show the note you are playing, in written tenor pitch"> <span>Tuner: listen to my sax</span></label>
+    <span class="tn-note" id="tunerNote" title="The note you are playing, written for tenor sax">–</span>
+    <span class="tn-concert" id="tunerConcert" title="The same note at concert pitch (what a piano would call it) and its frequency"></span>
+    <div class="tn-meter" id="tunerMeter" title="How far off the note you are: left is flat, right is sharp, the green middle is in tune (within about 10 cents)">
+      <span class="tn-zone"></span><span class="tn-mid"></span>
+      <span class="tn-lab tn-flat">♭ −50</span><span class="tn-lab tn-sharp">+50 ♯</span>
+      <span class="tn-needle" id="tunerNeedle"></span>
+    </div>
+    <span class="tn-cents" id="tunerCents" title="Cents sharp (+) or flat (−); 100 cents is a semitone"></span>
+    <span class="tn-msg" id="tunerMsg" role="status">Off · tick the box to tune up (uses your microphone)</span>
+    <button type="button" class="key-chords-btn" id="keyChordsBtn" title="The seven chords that belong to the key you have chosen, written for tenor">Chords in this key</button>
+  </div>
+  <section class="stage c-controls">
+    <div class="c-row c-row1 stave-chips">
+      <div class="ctl">
+          <label for="tempo" title="Speed in beats per minute">Tempo</label>
+          <input id="tempo" type="range" min="40" max="240" step="4" value="100" title="Speed in beats per minute">
+          <span id="tempoVal" class="small">♩ = 100</span>
+        </div>
+      <div class="ctl chip chip-select scale-only tools-scale" hidden>
+        <label for="rhythmSel" title="The rhythm the notes are played in">Rhythm:</label>
+        <select id="rhythmSel" class="mini" title="The rhythm the notes are played in">
+          <option value="auto" selected>Auto (suits the pattern)</option>
+          <option value="crotchets">Crotchets ♩</option>
+          <option value="quavers">Quavers ♪♪</option>
+          <option value="swing">Swing quavers</option>
+          <option value="triplets">Quaver triplets</option>
+          <option value="semis">Semiquavers</option>
+          <option value="dotted">Dotted quaver + semiquaver</option>
+          <option value="q2s">Quaver + 2 semiquavers</option>
+          <option value="s2q">2 semiquavers + quaver</option>
+          <option value="twice">Each note twice (quavers)</option>
+          <option value="charleston">Charleston (♩. ♪ over 2 beats)</option>
+          <option value="bossa">Bossa figure (♪ ♩ ♪ over 2 beats)</option>
+          <option value="tresillo">Tresillo 3-3-2 (over 2 beats)</option>
+          <option value="qtrip">Crotchet triplets</option>
+          <option value="funk16">Funk 16ths (♬ ♪ ♬)</option>
+        </select>
+      </div>
+      <div class="ctl chip tools-scale" id="swingCtl" hidden>
+        <label for="swing" title="How much swing: 50% is straight, 66% is triplet swing">Swing:</label>
+        <input id="swing" type="range" min="50" max="75" step="1" value="66" title="How much swing: 50% is straight, 66% is triplet swing">
+        <span id="swingVal" class="small">66%</span>
+      </div>
+      <div class="ctl chip chip-menu scale-only tools-scale" data-seg="loopModeSeg" hidden><button type="button" class="chip-btn" aria-haspopup="true" aria-expanded="false" title="Repeat: play once, repeat the whole exercise, or loop it seamlessly"><span class="chip-k">Repeat:</span> <span class="chip-val">Off</span> <span class="chip-caret" aria-hidden="true">▾</span></button>
+            <div class="chip-pop" hidden><div class="seg" id="loopModeSeg" title="Off: play once · Whole exercise: repeat everything · Continuous: a seamless up-and-down cycle">
+          <button title="Play the exercise once" data-v="off" class="on">Off</button>
+          <button title="Repeat the whole exercise until you press Stop" data-v="whole">Whole exercise</button>
+          <button title="Loop up and down seamlessly, without repeating the end notes" data-v="cont">Continuous</button>
+        </div></div>
+          </div>
+      <div class="ctl chip chip-menu scale-only tools-scale" data-seg="dirSeg" hidden><button type="button" class="chip-btn" aria-haspopup="true" aria-expanded="false" title="Direction: forwards, backwards, or up and down without repeating the end notes"><span class="chip-k">Direction:</span> <span class="chip-val">Forward</span> <span class="chip-caret" aria-hidden="true">▾</span></button>
+            <div class="chip-pop" hidden><div class="seg" id="dirSeg" title="Forward, backwards, or up and down without repeating the end notes">
+          <button title="Play from the bottom up" data-v="fwd" class="on">Forward</button>
+          <button title="Play from the top down" data-v="rev">Reverse</button>
+          <button data-v="pingpong" title="Up and down (back and forth) without repeating the turnaround notes">Back &amp; forth</button>
+        </div></div>
+          </div>
+    </div>
+    <div class="c-row c-row2 stave-chips">
+      <div class="ctl">
+          <label for="countSel" title="Clicks before the music starts, so you can come in on time">Count-in</label>
+          <select id="countSel" class="mini" title="Clicks before the music starts, so you can come in on time">
+            <option value="0">Off</option>
+            <option value="4" selected>1 bar (4 clicks)</option>
+            <option value="8">2 bars (8 clicks)</option>
+          </select>
+        </div>
+      <button id="tapBtn" class="pill" title="Tap this button in time to set the tempo">Tap tempo</button>
+      <span class="rail-metro"><span id="beatLight" class="beat-light" aria-hidden="true" title="Flashes on each beat; 1 is the first beat of the bar">1</span>
+        <label class="switch sleeve-metro"><input type="checkbox" id="metroOn" title="Play a click on every beat while the music plays"> <span>Metronome</span></label></span>
+      <div class="ctl chip scale-only tools-scale" hidden>
+        <label class="switch" title="Lean on the off-beats (the &quot;and&quot; of each beat)"><input type="checkbox" id="accents" title="Lean on the off-beats (the &quot;and&quot; of each beat)"> <span>Accent off-beats</span></label>
+      </div>
+      <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="startRootCtl" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"><input type="checkbox" id="startRoot" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"> <span>Start on root note</span></label></div>
+      <div class="ctl chip scale-only tools-scale thru-ctl" hidden title="Play the scale or pattern in several keys back to back: from this position round the key wheel (the selected key) to that one, in the wheel&#39;s current order. Each new key comes in on the next barline; From = To plays just one key"><span class="thru-k">Play through keys:</span>
+        <select id="thruDir" class="mini" aria-label="Which way round the keys" title="Which way round the key wheel to go: adding sharps (C G D A …, clockwise) or adding flats (C F B♭ E♭ …, anticlockwise). The numbers on the wheel follow it"><option value="sharps">Adding sharps (C G D A…)</option><option value="flats">Adding flats (C F B♭ E♭…)</option></select>
+        <label for="thruFrom" class="thru-l">From</label><select id="thruFrom" class="mini" title="First key: its number round the key wheel (choosing one also selects that key)"></select>
+        <label for="thruTo" class="thru-l">to</label><select id="thruTo" class="mini" title="Last key: its number round the key wheel; the same as From plays just one key"></select>
+        <span class="thru-more"><label class="switch" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"><input type="checkbox" id="thruRandom" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"> <span>Random order</span></label>
+        <label for="thruPause" class="thru-l" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready)">Pause</label><select id="thruPause" class="mini" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready)"><option value="0">None</option><option value="1">1 bar</option><option value="2">2 bars</option></select></span></div>
+      <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="finishRootCtl" hidden title="When you press Stop, finish on the root note instead of stopping at once"><input type="checkbox" id="finishRoot" checked title="When you press Stop, finish on the root note instead of stopping at once"> <span>Finish on root when stopped</span></label></div>
+    </div>
+    <div class="c-row c-row3">
+      <div class="stave-play">
+          <button id="playBtn" class="action" title="Play or stop what is on the stave (Space)">▶ Play chromatic range</button>
+          <button type="button" id="playInvBtn" class="action chord-play" hidden data-label="Inversions" title="Show the inversions in the list on the left, like the sections in Transcribe. Click a row to see it on the stave; press play on the row to loop it.">Inversions</button>
+          <button type="button" id="playMtxBtn" class="action chord-play" hidden data-label="Inversion matrix" title="Show the inversion matrix in the list on the left, one row per starting note. Click a row to see its patterns on the stave; press play on the row to loop it.">Inversion matrix</button>
+        </div>
+      <div class="c-loop loop-rail scale-only tools-scale" hidden>
+        <span class="ctl-label loop-k" title="Repeat just a stretch of the exercise, e.g. a few tricky high or low notes">Loop:</span>
+        <button id="loopStartBtn" class="pill" title="Then click a note on the stave to start the loop there">Set loop start</button>
+        <button id="loopEndBtn" class="pill" title="Then click a note on the stave to end the loop there">Set loop end</button>
+        <button id="loopClearBtn" class="pill" title="Remove the loop and play the whole exercise">Clear loop</button>
+        <span id="loopReadout" class="small"></span>
+        <span class="loop-help-wrap"><button type="button" id="loopHelpBtn" class="loop-help-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="loopHelp" title="Show how to loop a few tricky high or low notes">? How to loop tricky notes</button>
+          <div id="loopHelp" class="loop-help" role="dialog" aria-label="How to loop tricky notes" hidden>
+            <p class="lh-title">Looping the tricky high and low notes</p>
+            <ol>
+              <li><strong>Shift-click</strong> the first note on the stave, then click the last note. (Or press <em>Set loop start</em>, click a note, then <em>Set loop end</em> and click another.)</li>
+              <li>Press <strong>Play</strong> or <kbd>Space</kbd>: just that stretch repeats until you press Stop.</li>
+              <li>Slow the <strong>Tempo</strong> right down (60–80) for the low B♭, B and C and the palm-key notes at the top (D6–F♯6), then speed up a notch at a time once it feels even.</li>
+              <li>Turn on <strong>Finish on root when stopped</strong> if you want to land on the key note; <em>Clear loop</em> goes back to the whole exercise, <kbd>Esc</kbd> cancels a half-set loop.</li>
+            </ol>
+            <button type="button" class="loop-help-close" title="Close these tips">Got it</button>
+          </div></span>
+      </div>
+    </div>
+  </section>
+  <div class="stave-wrap c-stave">
+    <div id="countdown" class="countdown" hidden aria-live="assertive"></div>
+        <div id="nextKey" class="next-key" hidden aria-live="polite"></div>
+          <div id="loopPrompt" class="loop-prompt" hidden role="status"></div>
+        <div class="stave-title" id="staveTitle" aria-live="polite" title="What the stave shows: the scale, the chord, or the chord now playing in the progression"><span class="st-kicker"></span><span class="st-big"></span><span class="st-sub"></span><button type="button" class="st-help" id="progHelpBtn" hidden title="What's going on: what each chord of this progression does in this key, and which notes are borrowed from outside it">? What's going on</button></div>
+        <div class="prog-explain" id="progExplain" hidden>
+          <p class="pe-hear" id="progHear"></p>
+          <p class="pe-now" id="progNow"></p>
+          <button type="button" id="progWhyBtn" title="Open a short sheet with a plain-English explanation of what you are practising.">Why?</button>
+        </div>
+        <div id="stave" aria-label="Stave showing the current note or scale"></div>
+        <div id="chordBoard" class="chord-board" hidden></div>
+        <div class="drill-head" id="drillHead" hidden>
+          <span class="dh-title">Learning all 48 chords, key by key</span>
+          <span class="dh-sub">play each chord going up the scale, one degree at a time</span>
+          <button type="button" class="dh-help" id="chordHelpBtn" title="Help: what the Roman numerals and chord symbols mean, and how to practise">? Numerals &amp; symbols</button>
+        </div>
+        <div class="stave-caption" id="staveCaption">Written pitch · treble clef</div>
+        <div class="drill-play" id="drillPlay" hidden aria-live="polite" title="The chord playing now: its symbol, Roman numeral and notes">
+          <span class="dp-k">First chord</span><span class="dp-big"></span><span class="dp-rn"></span><span class="dp-notes"></span>
+        </div>
+  </div>
+
+  <section class="lt-stage" id="ltStage" hidden aria-label="Long tones exercise">
+    <div class="lt-main">
+      <div class="lt-clock">
+        <svg class="lt-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="lt-ring-bg" cx="50" cy="50" r="42"/>
+          <circle class="lt-ring-fg" id="ltArc" cx="50" cy="50" r="42" pathLength="100"/>
+        </svg>
+        <div class="lt-clock-in">
+          <div class="lt-now" id="ltNow">–</div>
+          <div class="lt-time" id="ltTime">0.0 s</div>
+          <div class="lt-phase" id="ltPhase">Ready</div>
+        </div>
+      </div>
+      <div class="lt-side">
+        <div class="lt-next" id="ltNext"></div>
+        <button type="button" id="ltGo" class="action lt-go" title="Start or stop the long-tones exercise (Space does the same)">▶ Start</button>
+        <p class="lt-score" id="ltScore">Press Start, then hold the written note you see. After each hold you’ll get a short report on pitch and volume.</p>
+        <p class="lt-mic" id="ltMic" hidden></p>
+      </div>
+    </div>
+    <div class="lt-traces">
+      <div class="lt-tr"><span class="lt-tr-lab" title="How far your pitch is from the written note: up is sharp, down is flat. The green band is the steady zone.">Pitch (cents)</span><canvas id="ltPitchC" title="Live pitch trace in cents either side of the target note. The shaded band is the steady zone you set."></canvas></div>
+      <div class="lt-tr"><span class="lt-tr-lab" title="How your volume moves during the hold, in decibels relative to the start (or to the swell target).">Volume (dB)</span><canvas id="ltDbC" title="Live volume trace. The shaded band is the steady zone; a dotted line appears when a swell, crescendo or diminuendo is set."></canvas></div>
+    </div>
+  </section>
+  <section class="card keys-card">
+    <div class="keys-head">
+      <h2>Tenor range <span class="small" id="rangeLabel">written B♭3 – F♯6</span></h2>
+      <div class="info">
+        <div class="big-name">
+          <span class="label">Written</span>
+          <span id="writtenName" class="value">—</span>
+        </div>
+        <div class="big-name concert">
+          <span class="label">Concert (sounds)</span>
+          <span id="concertName" class="value">—</span>
+        </div>
+        <dl class="facts">
+          <div><dt>Frequency</dt><dd id="freq">—</dd></div>
+          <div><dt>Register</dt><dd id="register">—</dd></div>
+          <div><dt>MIDI (written / concert)</dt><dd id="midiNums">—</dd></div>
+        </dl>
+        <p class="tip">Tenor sax is a B♭ instrument: it sounds a <strong>major ninth</strong> lower than written, so a written key is a tone above the concert key (written D major = concert C major).</p>
+      </div>
+    </div>
+    <div class="kbd-scroll"><div id="keyboard" class="keyboard" title="Click or touch a key to hear it; keys are labelled with written pitch"></div></div>
+    
+  </section>
+</div>
+</div>
+
+</div>
+
+</div>
+</div>
+
+<button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
+<div id="errBanner" class="err-banner" hidden></div>
+
+<script src="lib/Tone.js"></script>
+<script src="lib/vexflow.js"></script>
+<script>
+  // Audio unlock, registered before app.js so it works even if anything later fails:
+  // browsers only let an AudioContext start inside a user gesture, so resume it on the first
+  // pointer/touch/key/click anywhere (capture phase, synchronously, before any other handler).
+  (function () {
+    function unlock() {
+      try {
+        if (!window.Tone) return;
+        var c = Tone.getContext();
+        if (c && c.state !== 'running') { var p = c.resume(); if (p && p.catch) p.catch(function (e) { console.warn('resume failed', e); }); }
+      } catch (e) { console.error('audio unlock failed', e); }
+    }
+    window.__saxUnlock = unlock;
+    ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'keydown', 'keyup', 'click'].forEach(function (t) {
+      window.addEventListener(t, unlock, { capture: true, passive: true });
+    });
+    function showErr(msg) {
+      var b = document.getElementById('errBanner');
+      if (b) { b.hidden = false; b.textContent = '⚠ ' + msg + ' (please report this message)'; }
+    }
+    window.addEventListener('error', function (e) { showErr('Script error: ' + (e.message || e) + (e.filename ? ' at ' + e.filename.split('/').pop() + ':' + e.lineno : '')); });
+    window.addEventListener('unhandledrejection', function (e) { showErr('Error: ' + (e.reason && e.reason.message || e.reason)); });
+    if (!window.Tone) showErr('lib/Tone.js did not load – keep the lib folder next to index.html');
+  })();
+</script>
+<script>
+  // Side panel show/hide (remembered); starts hidden on narrow windows unless the user chose otherwise.
+  (function () {
+    var KEY = 'saxStudio.sidePanel', b = document.body, btn = document.getElementById('sideToggle');
+    function set(hidden, save) {
+      b.classList.toggle('side-collapsed', hidden);
+      btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+      btn.title = hidden ? 'Show the side panel' : 'Hide the side panel';
+      btn.querySelector('.side-tab-arrow').textContent = hidden ? '›' : '‹';
+      if (save) { try { localStorage.setItem(KEY, hidden ? 'hidden' : 'shown'); } catch (e) {} }
+    }
+    var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    set(saved ? saved === 'hidden' : window.innerWidth < 1100, false);
+    btn.addEventListener('click', function () { set(!b.classList.contains('side-collapsed'), true); btn.blur(); });
+  })();
+</script>
+<dialog id="chordHelp" class="lp-help" aria-labelledby="chHelpTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <h2 id="chHelpTitle">The chords of a major key</h2>
+    <p class="ch-lead">Build a chord on every note of the major scale, using only notes from that scale. You get 7 chords, and the same pattern of chord types turns up in every key: 7 chords × 12 keys = <b>84</b> chords to play, but only <b>48</b> different ones (12 roots × 4 chord types).</p>
+    <h3>Roman numerals</h3>
+    <p>The numeral tells you <b>which note of the scale</b> the chord is built on: I = 1st, ii = 2nd, iii = 3rd, IV = 4th, V = 5th, vi = 6th, vii° = 7th. <b>Capitals</b> are major-type chords, <b>small letters</b> are minor-type, and the little <b>°</b> on vii marks the diminished-type chord. The numerals stay plain; the chord symbol under each one (CΔ, Dm7, G7, Bø7 …) shows the exact 7th chord. Numerals don't change from key to key, so "ii–V–I" means the same thing in every key (in C: Dm7 – G7 – CΔ).</p>
+    <h3>Why each chord is that type</h3>
+    <table class="ch-tab">
+      <tr><td>I, IV</td><td><b>Major 7</b>: major 3rd, perfect 5th, major 7th. Bright and settled.</td></tr>
+      <tr><td>ii, iii, vi</td><td><b>Minor 7</b>: minor 3rd, perfect 5th, minor 7th. Softer, darker.</td></tr>
+      <tr><td>V</td><td><b>Dominant 7</b>: major 3rd with a minor 7th. Tense: it wants to go home to I.</td></tr>
+      <tr><td>vii°</td><td><b>Half-diminished</b>: minor 3rd, flat 5th, minor 7th (written ø7 or m7♭5 in the chord symbol).</td></tr>
+    </table>
+    <p>Nobody chose these: stack every other note of the scale (1-3-5-7, 2-4-6-8 …) and they simply come out that way.</p>
+    <h3>The symbols</h3>
+    <p><b>Δ</b> = major 7 (CΔ = Cmaj7) · <b>m7</b> = minor 7 · <b>7</b> on its own = dominant 7 (G7) · <b>ø</b> = half-diminished (Bø7 = Bm7♭5) · <b>°</b> = fully diminished.</p>
+    <h3>How to practise</h3>
+    <ul>
+      <li>Play each arpeggio 1-3-5-7 going up. Each chord starts on the next scale note above the last one (C, then D, then E …).</li>
+      <li><b>Say the chord name in your head</b> as you play it ("D minor 7"). That's what makes the sound and the name stick together.</li>
+      <li>Start slowly with the count-in, then add the metronome or drums. Learn one key well, then move round the wheel (adding sharps or adding flats).</li>
+      <li>Hover over any numeral or chord symbol on the stave to see its notes.</li>
+    </ul>
+    <p class="ch-foot">Press Esc or click outside to close.</p>
+  </div>
+</dialog>
+<dialog id="progHelp" class="lp-help" aria-labelledby="phTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <div class="ph-body"></div>
+  </div>
+</dialog>
+<dialog id="keyChordsHelp" class="lp-help kc-help" aria-labelledby="kcTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <div class="ph-body" id="keyChordsBody"></div>
+  </div>
+</dialog>
+<script src="app.js"></script>
+<script src="scale-playlist.js"></script>
+<script src="longtones.js"></script>
+<dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <h2 id="hsTitle">How to use Practice</h2>
+    <p class="hs-tour"><button type="button" id="tourBtn" class="chip chip-red" title="A short walk round the Practice screen">▶ Take the quick tour</button> <span>Tip: tick <b>Hints</b> in the top bar and hover over anything to see what it does.</span></p>
+    <h3>Getting started</h3>
+    <ul>
+      <li>Click anywhere (or press a key) to switch the sound on, then pick a <b>Scale</b>, <b>Key</b> and <b>Pattern</b> on the left and press <b>▶ Play</b> (or <b>Space</b>).</li>
+      <li>Everything is in <b>written</b> pitch for tenor sax; the concert key is shown alongside.</li>
+      <li>Switch to <b>Transcribe</b> in the top bar to slow down and loop a recording. Each section keeps its place when you switch; whatever is playing pauses.</li>
+      <li>The <b>tuner</b> uses the microphone, which only works when the app is opened from <code>http://localhost</code> (run <code>python -m http.server 8000</code> in the app folder).</li>
+    </ul>
+    <h3>Scales &amp; patterns</h3>
+    <ul>
+      <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
+      <li><b>Tempo</b>, <b>Rhythm</b>, <b>Count-in</b> and <b>Metronome</b> sit above the stave. <b>Repeat</b> plays once, repeats the exercise or loops it continuously.</li>
+      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths).</li>
+      <li>To loop a tricky bit: <b>Set loop start</b>, click a note on the stave, then <b>Set loop end</b> and click another.</li>
+    </ul>
+    <h3>Scale play list</h3>
+    <ul>
+      <li>Set up a scale, choose <b>Just this key</b>, <b>All 12 in 4ths</b> (C F B♭…), <b>All 12 in 5ths</b> (C G D…), chromatic up or down, or <b>random</b>, then press <b>＋ Add to scale play list</b>. Presets add ready-made groups (major in 4ths or 5ths, major in fourths, diminished, dorian in thirds, blues warm-up).</li>
+      <li>Each group has a header (scale, pattern, tempo, how many times to play each key, and the direction) and <b>one row per key</b>. Untick a key to skip it; the header box ticks or unticks the whole group. Drag a key (or use <b>↑ ↓</b>) to change the order inside the group; drag a header to move the whole group. Changing the direction (4ths / 5ths / chromatic / random) re-orders the keys — you’ll be asked first if you have already dragged them. Random has a <b>reshuffle</b> button and an option to shuffle again each time the list loops.</li>
+      <li><b>▶ Play list</b> plays the ticked keys in the order shown (a count-in before each new key); the key playing is lit. <b>◀ Prev</b> / <b>Next ▶</b> step one key; <b>Loop list</b> starts again at the end. Space or ■ stops.</li>
+      <li>The list is kept in this browser; <b>Export</b> / <b>Import</b> save it as a small .json file. Older lists that used “N keys round the cycle” on one row are opened as groups automatically.</li>
+    </ul>
+    <h3>Long tones</h3>
+    <ul>
+      <li>Choose <b>Long tones</b> in the left panel. Set a <b>hold</b> (4–30 seconds), a <b>rest</b>, and a sequence: chromatic up or down from a written start note, the current scale, or a list you type (written tenor names such as C4, E♭4).</li>
+      <li>An optional <b>drone</b> plays a quiet reference tone at concert pitch. The ring counts down, then shows how much of the hold is left. <b>Volume shape</b> can stay steady, swell (messa di voce), grow or fade.</li>
+      <li><b>Monitor pitch and volume</b> uses the microphone (it needs the app on <code>http://localhost</code> — the timer and drone still work from a file). You’ll see a pitch trace in cents and a volume trace in dB, with a shaded steady zone you can set (for example ±10 cents, ±3 dB). After each note a short report appears, such as “Pitch steady ±6 cents, volume dropped 4 dB at the end”.</li>
+      <li>Finished sessions are written in the <b>Log</b> (notes, hold time, average steadiness). <b>＋ Add to scale play list</b> puts the exercise in the list, with one row per note.</li>
+    </ul>
+    <h3>Practice log</h3>
+    <ul>
+      <li>Every exercise you play right to the end (or loop for 30 seconds or more) is written in the <b>Log</b> tab at the top, with the time, scale, key, pattern, tempo, how many times and how long. Transcribe time is logged too: song, sections, minutes and takes.</li>
+      <li>The Log groups it by day with daily and weekly totals; each day has a notes box. <b>Export CSV</b> opens in a spreadsheet; <b>Export JSON</b> is a full backup.</li>
+    </ul>
+    <h3>Chords &amp; progressions</h3>
+    <ul>
+      <li><b>Chords</b>: the inversions sit in a list on the left, like the sections in Transcribe — one row per inversion (Root, 1st, 2nd, 3rd), each with a tick, a play/loop button and ×1–×8 repeats. Click a row to see that inversion large on the stave. The <b>Inversion matrix</b> uses the same list, one row per starting note. <b>Play all</b> (or Space) runs the ticked rows in order. <b>Why?</b> explains inversions and the matrix in plain English. You can still pick a chord-tone drill through the keys. <b>Progressions</b>: play along with ii–V–I, blues, rhythm changes or type your own chords; the piano and drums keep time.</li>
+    </ul>
+    <h3>Shortcut keys</h3>
+    <table class="ch-tab">
+      <tr><td>Space</td><td>Play / stop the exercise, the scale play list, or a long-tones session</td></tr>
+      <tr><td>A W S E D F T G Y H U J K O L P ;</td><td>Play notes chromatically from the written C shown</td></tr>
+      <tr><td>Z / X</td><td>Octave down / up for the computer keys</td></tr>
+      <tr><td>← / →</td><td>Step a semitone</td></tr>
+      <tr><td>R</td><td>Replay the current note</td></tr>
+      <tr><td>Esc</td><td>Cancel setting a loop point; close this sheet</td></tr>
+    </table>
+    <p class="ch-foot">Press Esc or click outside to close.</p>
+  </div>
+</dialog>
+<div class="tour-offer" id="tourOffer" hidden role="dialog" aria-label="Quick tour">
+  <b>New here?</b> A short tour shows where everything is.
+  <button type="button" id="tourStart" class="chip chip-red">Take the tour</button>
+  <button type="button" id="tourNo" class="chip" title="Hide this; the tour is always in ? Help">No thanks</button>
+</div>
+<div class="tour" id="tour" hidden>
+  <div class="tour-hole" id="tourHole"></div>
+  <div class="tour-card" id="tourCard" role="dialog" aria-live="polite">
+    <div class="tour-step" id="tourStep"></div>
+    <h3 id="tourTitle"></h3>
+    <p id="tourText"></p>
+    <div class="tour-btns"><button type="button" id="tourBack" class="chip">◀ Back</button><button type="button" id="tourNext" class="chip chip-red">Next ▶</button><button type="button" id="tourClose" class="chip" title="End the tour (Esc)">Close</button></div>
+  </div>
+</div>
+<div class="hint-bubble" id="hintBubble" hidden></div>
+<script>
+window.__helpOfferKey = 'sax-studio:tour-offered';
+window.__helpSteps = [
+  { el: () => document.getElementById('modeSeg'), t: 'What to practise', x: 'Scales & patterns, Chords, Progressions or Long tones. Drums, sound and the stave live under Settings. Switch to Transcribe in the top bar to work on a recording.' },
+  { el: () => document.getElementById('scalesCard'), t: 'Scale, key and pattern', x: 'Pick the scale, the key (written for tenor) and a pattern. ＋ Add to scale play list keeps this set-up in your list.' },
+  { el: () => document.getElementById('tempo').closest('.ctl') || document.getElementById('tempo'), t: 'Tempo and feel', x: 'Tempo, rhythm, count-in, metronome and Play through keys live here, above the stave.' },
+  { el: () => document.getElementById('playBtn'), t: 'Play', x: 'Plays what is on the stave, lighting each note (Space does the same).' },
+  { el: () => document.getElementById('splTabList'), t: 'Scale play list', x: 'Add a scale as a group with one row per key. Tick the keys you want, drag to reorder, choose 4ths, 5ths, chromatic or random, then play them in order.' },
+  { el: () => document.querySelector('#modeSeg [data-v="longtones"]'), t: 'Long tones', x: 'Hold each note for a set time, with a countdown ring, an optional drone, and — when the microphone is available — a pitch and volume trace plus a short steadiness report.' },
+  { el: () => document.getElementById('modeSeg'), t: 'Practice log', x: 'Whatever you play to the end is logged automatically. Open the Log tab in the top bar to see days, weekly totals and your notes.' },
+  { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
+];
+</script>
+<script src="help.js"></script>
+<script src="bridge.js"></script>
+
+<script>
+  // Side-panel accordions: each header shows the current setting; only one section is open at a time.
+  (function () {
+    var accs = [].slice.call(document.querySelectorAll('.select-col details.acc'));
+    accs.forEach(function (d) {
+      d.addEventListener('toggle', function () {
+        if (d.open) accs.forEach(function (o) { if (o !== d) o.open = false; });
+        document.body.classList.toggle('acc-open', accs.some(function (o) { return o.open; }));
+      });
+      d.querySelector('summary').addEventListener('click', function (e) { var s = e.currentTarget; setTimeout(function () { s.blur(); }, 0); });
+    });
+    // The mode tabs are the main menu: clicking one (even the current one) shows its settings under it
+    // and folds the smaller sections away.
+    document.getElementById('modeSeg').addEventListener('click', function (e) {
+      if (!e.target.closest('button')) return;
+      accs.forEach(function (o) { o.open = false; });
+      document.body.classList.remove('acc-open');
+    });
+    var $ = function (id) { return document.getElementById(id); };
+    var txt = function (sel) { var o = sel && sel.options[sel.selectedIndex]; return o ? o.textContent.trim() : ''; };
+    var on = function (id) { var b = document.querySelector('#' + id + ' button.on'); return b ? b.textContent.trim() : ''; };
+    var short = function (s, n) { s = s.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+    function update() {
+      var mode = document.body.dataset.mode || 'scales', v = '', lab = 'Key';
+      if (mode === 'chords') { lab = 'Chord'; v = txt($('chordRoot')).split(' ')[0] + ' ' + short(txt($('chordQual')).split('·').pop(), 14) + ' · ' + on('invSeg'); }
+      else if (mode === 'prog') { lab = 'Tune'; v = short(txt($('progSel')), 14) + ' · ' + short(txt($('progKey')).split('(')[0], 9); }
+      else { v = $('keySel').value ? short(txt($('keySel')).split('·')[0], 14) + ' · ' + short(txt($('patternSel')), 13) : 'Chromatic range'; }
+      var m = document.querySelector('.acc-mode .acc-label'); if (m && m.textContent !== lab) m.textContent = lab;
+      var set = function (k, s) { var e = document.querySelector('[data-acc="' + k + '"]'); if (e && e.textContent !== s) e.textContent = s; };
+      set('acc-mode', v);
+      set('acc-drums', short(txt($('drumSel')), 18) + ' · ' + ($('drumsOn').checked ? 'on' : 'off'));
+      set('acc-metro', ($('twoFour').checked ? '2 & 4' : 'every beat') + ' · ' + $('clickVol').value + ' dB');
+      set('acc-sound', on('toneSeg') + ' · ' + short(on('viewSeg'), 14));
+      set('acc-help', 'shortcuts');
+      set('acc-about', 'sources');
+    }
+    window.__saxSummaries = update;
+    // In-stave chip menus (Repeat, Direction): the chip shows the current choice; click to pick another.
+    var chips = [].slice.call(document.querySelectorAll('.chip-menu'));
+    function chipText() { chips.forEach(function (c) { var b = c.querySelector('.chip-pop button.on'), v = c.querySelector('.chip-val'), t = b ? b.textContent.trim() : ''; if (v.textContent !== t) v.textContent = t; }); }
+    function closeChips(except) { chips.forEach(function (c) { if (c === except) return; c.querySelector('.chip-pop').hidden = true; c.querySelector('.chip-btn').setAttribute('aria-expanded', 'false'); }); }
+    chips.forEach(function (c) {
+      var btn = c.querySelector('.chip-btn'), pop = c.querySelector('.chip-pop');
+      btn.addEventListener('click', function () { var show = pop.hidden; closeChips(c); pop.hidden = !show; btn.setAttribute('aria-expanded', show ? 'true' : 'false'); setTimeout(function () { btn.blur(); }, 0); });
+      pop.addEventListener('click', function (e) { if (e.target.closest('button')) { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); setTimeout(chipText, 0); } });
+    });
+    document.addEventListener('click', function (e) { if (!e.target.closest('.chip-menu')) closeChips(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeChips(); });
+    ['change', 'click', 'keyup'].forEach(function (t) { document.addEventListener(t, function () { setTimeout(chipText, 0); }); });
+    window.addEventListener('load', function () { chipText(); setTimeout(chipText, 400); });
+    ['change', 'input', 'click', 'keyup'].forEach(function (t) { document.addEventListener(t, function () { setTimeout(update, 0); }); });
+    window.addEventListener('load', function () { update(); setTimeout(update, 400); setTimeout(update, 1500); });
+  })();
+</script>
+
+<script>
+  // ---- key wheel: majors outside, relative minors inside; drives the Key menu and follows it ----
+  (function () {
+    var sel = document.getElementById('keySel'), ring = document.getElementById('kwRing');
+    var orderSeg = document.getElementById('kwOrderSeg'), hint = document.getElementById('kwHint');
+    if (!sel || !ring) return;
+    var NS = 'http://www.w3.org/2000/svg', LPC = [0, 2, 4, 5, 7, 9, 11], LET = 'CDEFGAB';
+    var ORDERS = { fifths: [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5], chrom: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+    // spellings shown on the wheel: [main, alternative]
+    var MAJ = { 0: ['C'], 7: ['G'], 2: ['D'], 9: ['A'], 4: ['E'], 11: ['B', 'C♭'], 6: ['F♯', 'G♭'], 1: ['D♭', 'C♯'], 8: ['A♭'], 3: ['E♭'], 10: ['B♭'], 5: ['F'] };
+    var MIN = { 9: ['A'], 4: ['E'], 11: ['B'], 6: ['F♯'], 1: ['C♯'], 8: ['G♯', 'A♭'], 3: ['D♯', 'E♭'], 10: ['B♭', 'A♯'], 5: ['F'], 0: ['C'], 7: ['G'], 2: ['D'] };
+    var MODEWORD = { major: 'major', minor: 'minor', dim: 'diminished', chrom: 'chromatic', dorian: 'Dorian', mixo: 'Mixolydian', whole: 'whole tone', blues: 'blues', majblues: 'major blues', majpent: 'major pent.', minpent: 'minor pent.' };
+    // which ring a scale type sits on (minor-type scales inside with the minors)
+    var RING = { minor: 'minor', dorian: 'minor', blues: 'minor', minpent: 'minor' };
+    var ringOf = function (mode) { return RING[mode] || 'major'; };
+    var OPEN = { dim: 1, chrom: 1, whole: 1 };
+    var ROMAN = { 0: 'I', 1: '♭II', 2: 'II', 3: '♭III', 4: 'III', 5: 'IV', 6: '♯IV', 7: 'V', 8: '♭VI', 9: 'VI', 10: '♭VII', 11: 'VII' };
+    var STORE = 'saxStudio.keyWheelOrder';
+    var order = 'fifths';
+    try { if (localStorage.getItem(STORE) === 'chrom') order = 'chrom'; } catch (e) {}
+    var mod = function (n) { return ((n % 12) + 12) % 12; };
+    function parse(v) { if (!v) return null; var p = v.split(':'); return { mode: p[0], letter: +p[1], acc: +p[2], pc: mod(LPC[+p[1]] + +p[2]) }; }
+    function name(k) { return LET[k.letter] + (k.acc < 0 ? '♭' : k.acc > 0 ? '♯' : ''); }
+    function optsFor(mode, pc) {
+      var out = [];
+      Array.prototype.forEach.call(sel.options, function (o) { var k = parse(o.value); if (k && k.mode === mode && k.pc === pc) out.push({ v: o.value, k: k, text: o.textContent, nm: name(k) }); });
+      return out;
+    }
+    var ROUGH = 0;   // 0 = clean printed segments (the pastel cover wheel); 1 = hand-cut edges
+    function jit(i, j) { if (!ROUGH) return 0; var x = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return x - Math.floor(x) - 0.5; }
+    function pt(r, deg) { var a = (deg - 90) * Math.PI / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; }
+    function ringPath(i, r1, r0, seed, gapO, gapI) {   // a hand-cut wedge: slightly ragged edges, small gaps between pieces
+      var a0 = i * 30 - 15 + gapO, a1 = i * 30 + 15 - gapO, pts = [], n = 8, s;
+      if (!ROUGH) {   // clean printed segment: true SVG arcs (smooth curves at any size), not a polyline
+        var b0c = i * 30 - 15 + gapI, b1c = i * 30 + 15 - gapI, f = function (q) { return q[0].toFixed(3) + ',' + q[1].toFixed(3); };
+        return 'M' + f(pt(r1, a0)) + 'A' + r1 + ',' + r1 + ' 0 0 1 ' + f(pt(r1, a1)) + 'L' + f(pt(r0, b1c)) + 'A' + r0 + ',' + r0 + ' 0 0 0 ' + f(pt(r0, b0c)) + 'Z';
+      }
+      for (s = 0; s <= n; s++) pts.push(pt(r1 + jit(i + seed, s) * 2.6, a0 + (a1 - a0) * s / n));
+      var b0 = i * 30 - 15 + gapI, b1 = i * 30 + 15 - gapI;
+      for (s = n; s >= 0; s--) pts.push(pt(r0 + jit(i + seed + 40, s) * 1.8, b0 + (b1 - b0) * s / n));
+      return 'M' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L') + 'Z';
+    }
+    function discPath() {
+      var pts = [], n = 72;
+      for (var s = 0; s < n; s++) pts.push(pt(40 + jit(s, 7) * 2.6, s * 360 / n));
+      return 'M' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join('L') + 'Z';
+    }
+    function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var a in attrs) e.setAttribute(a, attrs[a]); if (parent) parent.appendChild(e); return e; }
+    function txt(parent, r, deg, dy, cls, rot) {
+      var c = pt(r, deg);
+      return el('text', { x: c[0].toFixed(1), y: (c[1] + dy).toFixed(1), class: cls, 'text-anchor': 'middle', transform: 'rotate(' + rot.toFixed(1) + ' ' + c[0].toFixed(1) + ' ' + c[1].toFixed(1) + ')' }, parent);
+    }
+    var svg = el('svg', { viewBox: '-9 -9 218 218', class: 'kw-svg', role: 'group', 'aria-label': 'Key wheel: major keys round the outside, their relative minors inside' }, ring);
+    var gOuter = el('g', {}, svg), gInner = el('g', {}, svg), segs = [];
+    var selLine = el('path', { class: 'kw-sel', d: '', 'aria-hidden': 'true' }, svg);
+    function makeSeg(i, ring) {
+      var outer = ring === 'major', parent = outer ? gOuter : gInner;
+      var g = el('g', { class: 'kw-seg ' + (outer ? 'kw-major' : 'kw-minor'), role: 'button', tabindex: '0' }, parent);
+      el('path', { d: outer ? ringPath(i, 98, 67, 0, .5, .75) : ringPath(i, 66, 42, 20, .75, 1.2), class: 'kw-shape' }, g);
+      var rot = jit(i, outer ? 3 : 9) * 7;
+      var s = {
+        g: g, ring: ring, i: i,
+        rn: txt(g, outer ? 91.5 : 61, i * 30, 2.4, 'kw-rn', rot),
+        nm: txt(g, outer ? 80 : 52.5, i * 30, outer ? 5 : 3.6, 'kw-name', rot),
+        alt: txt(g, outer ? 71 : 46, i * 30, 2.2, 'kw-alt', rot),
+        tt: el('title', {}, g)
+      };
+      // soft rainbow: each position round the wheel has its own pastel hue (minors a shade lighter)
+      g.style.setProperty('--seg', outer ? 'hsl(' + (i * 30) + ', 72%, 79%)' : 'hsl(' + (i * 30) + ', 68%, 88%)');
+      g.style.setProperty('--seg-on', outer ? 'hsl(' + (i * 30) + ', 78%, 66%)' : 'hsl(' + (i * 30) + ', 72%, 76%)');
+      g.addEventListener('click', function () { pick(s); setTimeout(function () { g.blur(); }, 0); });
+      g.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); pick(s); } });
+      segs.push(s); return s;
+    }
+    for (var i = 0; i < 12; i++) { makeSeg(i, 'major'); makeSeg(i, 'minor'); }
+    // "Play through keys": position numbers round the rim (1 = top, clockwise) and an arc over the chosen range
+    var gRange = el('g', { class: 'kw-range' }, svg), rangeArc = el('path', { class: 'kw-range-arc', d: '' }, gRange), nums = [];
+    for (var q = 0; q < 12; q++) { var np = pt(104.2, q * 30); nums.push(el('text', { x: np[0].toFixed(1), y: (np[1] + 2.1).toFixed(1), class: 'kw-pos', 'text-anchor': 'middle' }, gRange)); }
+    function arcPath(r, a0, a1) {
+      var p0 = pt(r, a0), p1 = pt(r, a1), large = (a1 - a0) > 180 ? 1 : 0;
+      return 'M' + p0[0].toFixed(2) + ',' + p0[1].toFixed(2) + 'A' + r + ',' + r + ' 0 ' + large + ' 1 ' + p1[0].toFixed(2) + ',' + p1[1].toFixed(2);
+    }
+    function thruRange() {
+      var f = document.getElementById('thruFrom'), t = document.getElementById('thruTo');
+      if (!f || !t || !f.value || !t.value) return null;
+      return { from: +f.value - 1, n: ((+t.value - +f.value + 12) % 12) + 1 };
+    }
+    el('path', { d: discPath(), class: 'kw-disc' }, svg);
+    // centre: a little stave with a treble clef (the clef is borrowed from VexFlow's music font) and the key name
+    var icon = el('g', { class: 'kw-icon' }, svg);
+    for (var l = 0; l < 5; l++) el('line', { x1: 82, x2: 118, y1: 79 + l * 3.4, y2: 79 + l * 3.4 }, icon);
+    try {
+      var tmp = document.createElement('div'); tmp.style.cssText = 'position:absolute;left:-9999px;top:0;width:80px;height:120px';
+      document.body.appendChild(tmp);
+      var rr = new Vex.Flow.Renderer(tmp, Vex.Flow.Renderer.Backends.SVG); rr.resize(80, 120);
+      Vex.Flow.Glyph.renderGlyph(rr.getContext(), 20, 80, 40, 'gClef');
+      var paths = tmp.querySelectorAll('path'), bb = tmp.querySelector('svg').getBBox(), gc = el('g', {}, icon);
+      Array.prototype.forEach.call(paths, function (p) { el('path', { d: p.getAttribute('d'), class: 'kw-clef' }, gc); });
+      var h = 26, sc = h / bb.height;
+      gc.setAttribute('transform', 'translate(' + (84 - bb.x * sc).toFixed(2) + ' ' + (73.5 - bb.y * sc).toFixed(2) + ') scale(' + sc.toFixed(4) + ')');
+      tmp.remove();
+    } catch (err) { /* no clef glyph: the little stave still reads as music */ }
+    var cName = el('text', { x: 100, y: 113, class: 'kw-cname', 'text-anchor': 'middle' }, svg);
+    var cMode = el('text', { x: 100, y: 124, class: 'kw-cmode', 'text-anchor': 'middle' }, svg);
+    var discTitle = el('title', {}, svg);
+
+    function current() { return parse(sel.value); }
+    function segPc(s) { var M = ORDERS[order][s.i]; return s.ring === 'major' ? M : mod(M + 9); }
+    function spell(s, cur) {   // [main, alt] for this segment, following the chosen spelling when it is lit
+      var pc = segPc(s), sp = (s.ring === 'major' ? MAJ : MIN)[pc].slice();
+      if (cur && ringOf(cur.mode) === s.ring && cur.pc === pc && sp.length > 1 && name(cur) === sp[1]) sp.reverse();
+      return sp;
+    }
+    function targetFor(s, cur) {
+      // a scale on this segment's ring keeps its type (D Dorian → G Dorian); otherwise the plain major / minor key
+      var mode = cur && ringOf(cur.mode) === s.ring && !OPEN[cur.mode] ? cur.mode : s.ring;
+      var pc = segPc(s), list = optsFor(mode, pc); if (!list.length) list = optsFor(s.ring, pc); if (!list.length) return null;
+      var sp = spell(s, cur);
+      if (cur && cur.mode === mode && cur.pc === pc && list.length > 1) {   // lit already: click again to swap spelling
+        var at = list.findIndex(function (o) { return o.v === sel.value; });
+        return list[(at + 1) % list.length];
+      }
+      return list.find(function (o) { return o.nm === sp[0]; }) || list[0];
+    }
+    function pick(s) {
+      var t = targetFor(s, current());
+      if (!t || t.v === sel.value) return;
+      sel.value = t.v;
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+      render();
+    }
+    // diatonic family: roman numerals by pitch class relative to the chosen key
+    function family(cur) {
+      var f = {};
+      if (!cur) return f;
+      var t = cur.pc;
+      if (cur.mode === 'major') {
+        f['major:' + t] = ['I', 'tonic']; f['major:' + mod(t + 5)] = ['IV', 'fam']; f['major:' + mod(t + 7)] = ['V', 'fam'];
+        f['minor:' + mod(t + 2)] = ['ii', 'rel']; f['minor:' + mod(t + 4)] = ['iii', 'rel']; f['minor:' + mod(t + 9)] = ['vi', 'rel'];
+        f['minor:' + mod(t + 11)] = ['viiø', 'rel'];
+      } else if (cur.mode === 'minor') {
+        f['minor:' + t] = ['i', 'tonic']; f['minor:' + mod(t + 5)] = ['iv', 'fam']; f['minor:' + mod(t + 7)] = ['v', 'fam'];
+        f['major:' + mod(t + 3)] = ['III', 'rel']; f['major:' + mod(t + 8)] = ['VI', 'rel']; f['major:' + mod(t + 10)] = ['VII', 'rel'];
+      } else if (cur.mode === 'blues' || cur.mode === 'minpent') {
+        f['minor:' + t] = ['i', 'tonic']; f['minor:' + mod(t + 5)] = ['iv', 'fam']; f['minor:' + mod(t + 7)] = ['v', 'fam'];
+        f['major:' + mod(t + 3)] = ['III', 'rel']; f['major:' + mod(t + 8)] = ['VI', 'rel']; f['major:' + mod(t + 10)] = ['VII', 'rel'];
+      } else if (cur.mode === 'majblues' || cur.mode === 'majpent') {
+        f['major:' + t] = ['I', 'tonic']; f['major:' + mod(t + 5)] = ['IV', 'fam']; f['major:' + mod(t + 7)] = ['V', 'fam'];
+        f['minor:' + mod(t + 2)] = ['ii', 'rel']; f['minor:' + mod(t + 4)] = ['iii', 'rel']; f['minor:' + mod(t + 9)] = ['vi', 'rel'];
+        f['minor:' + mod(t + 11)] = ['viiø', 'rel'];
+      } else if (cur.mode === 'dorian' || cur.mode === 'mixo') {
+        // a mode shares its parent major key's chords, numbered from the mode's own root
+        var P = mod(t + (cur.mode === 'dorian' ? -2 : 5));
+        [[P, 'major'], [mod(P + 5), 'major'], [mod(P + 7), 'major'], [mod(P + 2), 'minor'], [mod(P + 4), 'minor'], [mod(P + 9), 'minor']].forEach(function (x) {
+          var r = ROMAN[mod(x[0] - t)], own = x[1] === ringOf(cur.mode) && x[0] === t;
+          f[x[1] + ':' + x[0]] = [x[1] === 'minor' ? r.toLowerCase().replace('♭', '♭') : r, own ? 'tonic' : x[1] === 'major' ? 'fam' : 'rel'];
+        });
+        f['minor:' + mod(P + 11)] = ['viiø', 'rel'];
+      } else {
+        f['major:' + t] = ['', 'tonic'];
+      }
+      return f;
+    }
+    function render() {
+      var cur = current(), fam = family(cur), famMode = !!cur && !OPEN[cur.mode];
+      var rg = cur ? thruRange() : null, rgRing = cur ? ringOf(cur.mode) : 'major';
+      // Play through keys: numbers run clockwise (adding sharps) or anticlockwise (adding flats) from C
+      var flats = (document.getElementById('thruDir') || {}).value === 'flats';
+      var posOf = function (i) { return flats ? ((12 - i) % 12) + 1 : i + 1; };
+      var inR = function (i) { return !!rg && rg.n > 1 && ((posOf(i) - 1 - rg.from + 12) % 12) < rg.n; };
+      nums.forEach(function (t, q) { var txt = String(posOf(q)); if (t.textContent !== txt) t.textContent = txt; t.classList.toggle('in', inR(q)); });
+      var a0 = null;
+      if (rg && rg.n > 1) { var fi = flats ? (12 - rg.from) % 12 : rg.from; a0 = flats ? fi - (rg.n - 1) : fi; }
+      rangeArc.setAttribute('d', a0 === null ? '' : (rg.n === 12 ? arcPath(100.6, a0 * 30 - 15, a0 * 30 + 344) : arcPath(100.6, a0 * 30 - 14, (a0 + rg.n - 1) * 30 + 14)));
+      svg.classList.toggle('has-range', !!rg && rg.n > 1);
+      segs.forEach(function (s) {
+        var pc = segPc(s), sp = spell(s, cur), f = fam[s.ring + ':' + pc];
+        var suffix = s.ring === 'minor' ? 'm' : '';
+        s.nm.textContent = sp[0] + suffix;
+        s.alt.textContent = sp[1] ? sp[1] + suffix : '';
+        s.rn.textContent = f ? f[0] : '';
+        var lit = !!(cur && ringOf(cur.mode) === s.ring && cur.pc === pc);
+        s.g.classList.toggle('on', lit);
+        s.g.classList.toggle('tonic', !!(f && f[1] === 'tonic'));
+        s.g.classList.toggle('fam', !!(f && f[1] === 'fam'));
+        s.g.classList.toggle('rel', !!(f && f[1] === 'rel'));
+        s.g.classList.toggle('faded', !!famMode && !f);
+        s.g.classList.toggle('inrange', s.ring === rgRing && inR(s.i));
+        s.g.setAttribute('aria-pressed', lit ? 'true' : 'false');
+        var t = targetFor(s, cur), keyTxt = t ? t.text.split(' · ')[0] : sp[0] + ' ' + s.ring;
+        var tip = (t ? t.text : keyTxt) + '. Click to practise ' + keyTxt + '.';
+        if (f && f[0]) tip = f[0] + ' in the current key. ' + tip;
+        if (sp[1]) tip += ' Also spelled ' + sp[1] + ' ' + s.ring + (optsFor(s.ring, pc).length > 1 ? ' (click it again to switch).' : '.');
+        s.tt.textContent = tip; s.g.setAttribute('aria-label', tip);
+        if (lit) s.g.parentNode.appendChild(s.g);   // the outlined piece sits on top
+      });
+      // the white outline of the selected piece: one smooth path drawn above BOTH rings, so neighbouring
+      // pieces never paint over half of it (that made it look ragged)
+      var onSeg = segs.filter(function (s) { return s.g.classList.contains('on'); })[0];
+      var dSel = onSeg ? onSeg.g.querySelector('.kw-shape').getAttribute('d') : '';
+      if (selLine.getAttribute('d') !== dSel) selLine.setAttribute('d', dSel);
+      if (selLine.nextSibling) svg.appendChild(selLine);
+      if (cur) {
+        cName.textContent = name(cur) + ' ' + (MODEWORD[cur.mode] || '');
+        var o = sel.options[sel.selectedIndex], bits = o ? o.textContent.split(' · ') : [];
+        cMode.textContent = famMode ? (bits[1] || '') : (cur.mode === 'chrom' ? 'from ' + name(cur) : 'scale');
+        discTitle.textContent = o ? 'Current key: ' + o.textContent : '';
+      } else {
+        cName.textContent = 'Pick a key'; cMode.textContent = 'click a segment';
+        discTitle.textContent = 'No key chosen: click an outer segment for a major key or an inner one for a minor key';
+      }
+      cName.classList.toggle('long', cName.textContent.length > 9);
+      svg.classList.toggle('nokey', !cur);
+      svg.classList.toggle('famkey', !!famMode);
+      Array.prototype.forEach.call(orderSeg.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.v === order); b.setAttribute('aria-pressed', b.dataset.v === order ? 'true' : 'false'); });
+      hint.textContent = order === 'fifths' ? '↻ adds a ♯ · ↺ adds a ♭' : '↻ up a semitone';
+    }
+    orderSeg.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      order = b.dataset.v === 'chrom' ? 'chrom' : 'fifths';
+      try { localStorage.setItem(STORE, order); } catch (err) {}
+      render(); setTimeout(function () { b.blur(); }, 0);
+    });
+    sel.addEventListener('change', function () { setTimeout(render, 0); });
+    ['click', 'keyup'].forEach(function (t) { document.addEventListener(t, function () { setTimeout(render, 0); }); });
+    window.addEventListener('load', function () { render(); setTimeout(render, 400); });
+    render();
+    window.__keyWheel = { render: render, order: function () { return order; } };
+  })();
+
+  // ---- while a scale plays, the key wheel turns into a chromatic "tuner" dial that lights each note as it sounds ----
+  (function () {
+    var ring = document.getElementById('kwRing'), wheel = document.getElementById('keyWheel'), cap = document.getElementById('kwPlayCap');
+    if (!ring || !wheel) return;
+    var NS = 'http://www.w3.org/2000/svg';
+    var SHARP = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+    var ALT = { 1: 'D♭', 3: 'D♯', 6: 'G♭', 8: 'G♯', 10: 'A♯' };
+    function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var a in attrs) e.setAttribute(a, attrs[a]); if (parent) parent.appendChild(e); return e; }
+    function pt(r, deg) { var a = (deg - 90) * Math.PI / 180; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; }
+    function f(p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }
+    function seg(i, r1, r0, gap) {
+      var a0 = i * 30 - 15 + gap, a1 = i * 30 + 15 - gap, pts = [], n = 8, s;
+      for (s = 0; s <= n; s++) pts.push(pt(r1, a0 + (a1 - a0) * s / n));
+      for (s = n; s >= 0; s--) pts.push(pt(r0, a0 + (a1 - a0) * s / n));
+      return 'M' + pts.map(f).join('L') + 'Z';
+    }
+    var svg = el('svg', { viewBox: '0 0 200 200', class: 'kw-svg kc-svg', role: 'img', 'aria-label': 'Chromatic note wheel: the note now sounding is lit' }, ring);
+    // tuner-style rim ticks: 60 small, 12 long
+    var ticks = el('g', { class: 'kc-ticks' }, svg);
+    for (var t = 0; t < 60; t++) { var a = t * 6 - 15, long = t % 5 === 0; el('line', { x1: f(pt(99, a)).split(',')[0], y1: f(pt(99, a)).split(',')[1], x2: pt(long ? 94 : 96.5, a)[0].toFixed(1), y2: pt(long ? 94 : 96.5, a)[1].toFixed(1), class: long ? 'long' : '' }, ticks); }
+    var shape = el('polygon', { class: 'kc-shape-line', points: '' }, svg);
+    var steps = el('g', { class: 'kc-steps' }, svg);
+    var segs = [];
+    for (var i = 0; i < 12; i++) {
+      var g = el('g', { class: 'kc-seg' }, svg);
+      g.style.setProperty('--seg', 'hsl(' + (i * 30) + ', 72%, 79%)');
+      g.style.setProperty('--seg-on', 'hsl(' + (i * 30) + ', 80%, 64%)');
+      el('path', { d: seg(i, 92, 65, .6), class: 'kc-shape' }, g);
+      var c = pt(81, i * 30);
+      var lab = el('text', { x: c[0].toFixed(1), y: (c[1] + 4.6).toFixed(1), 'text-anchor': 'middle', class: 'kc-name' }, g);
+      var c2 = pt(71.5, i * 30);
+      var alt = el('text', { x: c2[0].toFixed(1), y: (c2[1] + 2.4).toFixed(1), 'text-anchor': 'middle', class: 'kc-alt' }, g);
+      var d = pt(59, i * 30);
+      el('circle', { cx: d[0].toFixed(1), cy: d[1].toFixed(1), r: 2.6, class: 'kc-dot' }, g);
+      segs.push({ g: g, lab: lab, alt: alt });
+    }
+    el('circle', { cx: 100, cy: 100, r: 31, class: 'kc-disc' }, svg);
+    var nowName = el('text', { x: 100, y: 105, 'text-anchor': 'middle', class: 'kc-now' }, svg);
+    var nowConcert = el('text', { x: 100, y: 116, 'text-anchor': 'middle', class: 'kc-conc' }, svg);
+    var scaleLbl = el('text', { x: 100, y: 88, 'text-anchor': 'middle', class: 'kc-scale' }, svg);
+    var cur = null, info = null;
+    function setScale(d) {
+      info = d || { notes: [] };
+      var inScale = {};
+      info.notes.forEach(function (n) { inScale[n.pc] = n.name; });
+      segs.forEach(function (s, pc) {
+        var nm = inScale[pc] || SHARP[pc];
+        s.lab.textContent = nm;
+        s.alt.textContent = inScale[pc] ? '' : (ALT[pc] || '');
+        s.g.classList.toggle('in', pc in inScale);
+        s.g.classList.toggle('root', info.root === pc);
+        s.g.classList.remove('now', 'trail');
+        s.g.setAttribute('aria-label', nm);
+      });
+      // join the scale tones in order and label each step: H = half step, W = whole step, 3 = minor third
+      var pcs = info.notes.map(function (n) { return n.pc; });
+      var full = pcs.length >= 12;
+      shape.setAttribute('points', full ? '' : pcs.map(function (pc) { return f(pt(59, pc * 30)); }).join(' '));
+      while (steps.firstChild) steps.removeChild(steps.firstChild);
+      if (!full && pcs.length > 1) {
+        pcs.forEach(function (pc, k) {
+          if (info.chord && k === pcs.length - 1) return;   // a chord: label the stacked 3rds only, not the step back to the root
+          var nx = pcs[(k + 1) % pcs.length], st = ((nx - pc) % 12 + 12) % 12;
+          var mid = pc * 30 + st * 15, p = pt(st === 1 ? 51 : st === 2 ? 46 : 40, mid);
+          var tx = el('text', { x: p[0].toFixed(1), y: (p[1] + 2.4).toFixed(1), 'text-anchor': 'middle', class: 'kc-step s' + st }, steps);
+          tx.textContent = st === 1 ? 'H' : st === 2 ? 'W' : st === 3 ? 'm3' : st === 4 ? 'M3' : String(st);
+        });
+      }
+      scaleLbl.textContent = info.label || '';
+      nowName.textContent = ''; nowConcert.textContent = '';
+    }
+    function onNote(e) {
+      var d = e.detail, pc = ((d.midi % 12) + 12) % 12;
+      if (cur !== null && cur !== pc) { var p = segs[cur].g; p.classList.remove('now', 'trail'); void p.getBBox(); p.classList.add('trail'); }
+      segs.forEach(function (o, k) { if (k !== pc && o.g.classList.contains('now')) { o.g.classList.remove('now'); o.g.classList.add('trail'); } });   // after a block chord
+      var s = segs[pc];
+      s.lab.textContent = d.written.replace(/-?\d+$/, '');     // spell it exactly as the stave does
+      s.g.classList.remove('trail'); s.g.classList.add('now');
+      cur = pc;
+      nowName.textContent = d.written;
+      nowConcert.textContent = 'sounds ' + d.concert;
+    }
+    function setMode(on) {
+      if (wheel.classList.contains('kc-on') !== !!on) wheel.classList.add('kw-swapped');   // swap animation only after a real change
+      wheel.classList.toggle('kc-on', on);
+      if (cap) cap.hidden = !on;
+      if (!on) { cur = null; segs.forEach(function (s) { s.g.classList.remove('now', 'trail'); }); }
+    }
+    document.addEventListener('sax:play', function (e) {
+      if (document.body.dataset.mode && document.body.dataset.mode !== 'scales') return;
+      setScale(e.detail); setMode(true);
+    });
+    document.addEventListener('sax:note', function (e) { if (wheel.classList.contains('kc-on')) onNote(e); });
+    document.addEventListener('sax:stop', function () { setMode(false); });
+    // Chords mode: the dial shows the current chord's tones (shape joined round the circle, root outlined) ...
+    document.addEventListener('sax:chord', function (e) {
+      if (document.body.dataset.mode !== 'chords') return;
+      var keep = cur; setScale(e.detail); setMode(true); cur = keep;
+    });
+    // ... and when the block chord sounds, all its tones light at once
+    document.addEventListener('sax:block', function (e) {
+      if (!wheel.classList.contains('kc-on')) return;
+      segs.forEach(function (s, pc) { s.g.classList.remove('trail'); s.g.classList.toggle('now', e.detail.pcs.indexOf(pc) >= 0); });
+      cur = null; nowName.textContent = e.detail.label || ''; nowConcert.textContent = 'chord';
+    });
+    // "Play through keys" pause: the centre announces the key that comes next
+    document.addEventListener('sax:next', function (e) {
+      if (!e.detail.label) { svg.classList.remove('kc-next'); return; }
+      svg.classList.add('kc-next');
+      nowName.textContent = 'Next:'; nowConcert.textContent = e.detail.label;
+    });
+    document.addEventListener('sax:note', function () { svg.classList.remove('kc-next'); });
+  })();
+
+  // ---- "How to loop tricky notes" popover ----
+  (function () {
+    var btn = document.getElementById('loopHelpBtn'), pop = document.getElementById('loopHelp');
+    if (!btn || !pop) return;
+    function show(on) { pop.hidden = !on; btn.setAttribute('aria-expanded', on ? 'true' : 'false'); }
+    btn.addEventListener('click', function (e) { e.stopPropagation(); show(pop.hidden); setTimeout(function () { btn.blur(); }, 0); });
+    pop.querySelector('.loop-help-close').addEventListener('click', function () { show(false); });
+    document.addEventListener('click', function (e) { if (!pop.hidden && !e.target.closest('.loop-help-wrap')) show(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') show(false); });
+  })();
+
+</script>
+<script>
+/* Key wheel: draw the SVGs on whole pixels (size and position), so edges and small letters stay sharp */
+(function () {
+  var ring = document.getElementById('kwRing'); if (!ring || !window.ResizeObserver) return;
+  var raf = 0;
+  function snap() {
+    raf = 0;
+    var r = ring.getBoundingClientRect(); if (!r.width) return;
+    var size = Math.floor(Math.min(r.width, r.height));
+    var dx = Math.round(r.left + (r.width - size) / 2) - r.left, dy = Math.round(r.top + (r.height - size) / 2) - r.top;
+    Array.prototype.forEach.call(ring.querySelectorAll(':scope > svg'), function (svg) {
+      var st = svg.style, l = dx + 'px', t = dy + 'px', w = size + 'px';
+      if (st.left !== l || st.top !== t || st.width !== w) { st.right = 'auto'; st.bottom = 'auto'; st.left = l; st.top = t; st.width = w; st.height = w; }
+    });
+  }
+  var q = function () { if (!raf) raf = requestAnimationFrame(snap); };
+  new ResizeObserver(q).observe(ring);
+  new ResizeObserver(q).observe(document.documentElement);
+  window.addEventListener('resize', q); if (document.fonts) document.fonts.ready.then(q);
+  q();
+})();
+</script>
+</body>
+</html>

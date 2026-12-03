@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tenor Sax Studio</title>
+<link rel="stylesheet" href="practice/fonts.css">
+<link rel="stylesheet" href="shell.css">
+</head>
+<body>
+<nav class="topbar" aria-label="Sections">
+  <div class="brand"><b>Tenor Sax</b><i>Studio</i></div>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" class="tab" id="navPractice" data-tab="practice" title="Scales, patterns, chords, progressions, the scale play list and the tuner">Practice<span class="dot" aria-hidden="true"></span></button>
+    <button type="button" role="tab" class="tab" id="navTranscribe" data-tab="transcribe" title="Slow down and loop a recording, write notes down and record yourself">Transcribe<span class="dot" aria-hidden="true"></span></button>
+    <button type="button" role="tab" class="tab" id="navLog" data-tab="log" title="What you have practised, day by day, with weekly totals and notes">Log</button>
+  </div>
+  <div class="nav-right">
+    <div class="break-ctl" id="breakCtl">
+      <select id="breakSecs" title="How long the micro break lasts. 30 seconds is a short rest for your embouchure; pick a longer one if you want.">
+        <option value="15">15 s</option>
+        <option value="30" selected>30 s</option>
+        <option value="60">1 min</option>
+        <option value="120">2 min</option>
+      </select>
+      <b id="breakCount" class="break-count" hidden>0:30</b>
+      <button type="button" id="breakBtn" class="break-btn" title="Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.">Micro break</button>
+    </div>
+    <span class="nav-note" id="navNote" aria-live="polite"></span>
+    <label class="hints-tog" title="When ticked, hovering over a control shows a short explanation"><input type="checkbox" id="navHints"> Hints</label>
+    <button type="button" class="help-btn" id="navHelp" title="How to use this section: help, shortcut keys and a quick tour">?</button>
+  </div>
+</nav>
+<main class="stage">
+  <iframe id="framePractice" class="pane" src="practice/index.html" title="Practice" allow="microphone; autoplay"></iframe>
+  <iframe id="frameTranscribe" class="pane" src="transcribe/index.html" title="Transcribe" allow="microphone; autoplay"></iframe>
+  <section id="logPane" class="pane log-pane" aria-label="Practice log">
+    <div class="log-main">
+      <header class="log-head">
+        <h1>Practice log</h1>
+        <p>Written automatically: each exercise played to the end (or looped for 30 seconds or more), and time spent in Transcribe.</p>
+      </header>
+      <div class="log-days" id="logDays"></div>
+      <p class="log-empty" id="logEmpty" hidden>Nothing logged yet. Play a scale to the end in <b>Practice</b> and it will appear here.</p>
+    </div>
+    <aside class="log-side">
+      <h2>Totals</h2>
+      <dl class="log-tot" id="logTotals"></dl>
+      <h2>Last 8 weeks</h2>
+      <ol class="log-weeks" id="logWeeks"></ol>
+      <h2>Keep a copy</h2>
+      <div class="log-btns">
+        <button type="button" class="chip" id="logCsv" title="Download the log as a CSV file (opens in Excel, Numbers or Google Sheets)">Export CSV</button>
+        <button type="button" class="chip" id="logJson" title="Download the whole log, including notes, as a JSON file you can import again">Export JSON</button>
+        <button type="button" class="chip" id="logImport" title="Load a log saved with Export JSON (adds to what is here)">Import JSON</button>
+        <input type="file" id="logFile" accept=".json,application/json" hidden>
+        <button type="button" class="chip chip-red" id="logClear" title="Delete every log entry and note (asks first)">Clear log</button>
+      </div>
+      <p class="log-small">Kept in this browser on this computer. Export now and then to keep it safe.</p>
+    </aside>
+  </section>
+</main>
+<div id="breakOverlay" class="break-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="breakTitle">
+  <div class="break-modal">
+    <div class="break-art" id="breakArt" aria-hidden="true"></div>
+    <div class="break-head">
+      <div class="break-ring-wrap">
+        <svg class="break-ring" viewBox="0 0 100 100" aria-hidden="true">
+          <circle class="break-ring-bg" cx="50" cy="50" r="42" pathLength="100"></circle>
+          <circle id="breakRingArc" class="break-ring-arc" cx="50" cy="50" r="42" pathLength="100"></circle>
+        </svg>
+        <b id="breakTime" class="break-time">0:30</b>
+      </div>
+      <div class="break-head-txt">
+        <h2 id="breakTitle" class="break-title">Micro break</h2>
+        <p id="breakLead" class="break-lead">A short rest for your ears and your embouchure.</p>
+      </div>
+    </div>
+    <div id="breakStage" class="break-stage"></div>
+    <div class="break-actions">
+      <label class="break-rest-lab" title="A quiet screen and the countdown only, with no quiz or animation."><input type="checkbox" id="breakRest"> Just rest (blank)</label>
+      <button type="button" id="breakEndBtn" class="break-act">End break</button>
+      <button type="button" id="breakResumeBtn" class="break-act break-act-go" hidden>Resume</button>
+    </div>
+  </div>
+</div>
+<dialog id="logHelp" class="log-help" aria-labelledby="lhTitle">
+  <h2 id="lhTitle">The practice log</h2>
+  <ul>
+    <li>You don’t have to do anything: when an exercise in <b>Practice</b> plays right to the end it is written here with the time, scale, key, pattern, tempo, how many times in a row (×) and how long. Looping one for 30 seconds or more counts too.</li>
+    <li>Scale play list items are logged as they finish (marked “list”).</li>
+    <li><b>Transcribe</b> sessions note the song, the sections or loops you played, minutes of playing or recording, and takes recorded.</li>
+    <li>Days are newest first, each with its total and a <b>notes</b> box (it saves as you type). Each entry has a small note field too.</li>
+    <li>The right-hand side shows today, this week (Monday to Sunday) and the last 8 weeks. <b>Export CSV</b> for a spreadsheet, <b>Export JSON</b> for a full backup you can <b>Import</b> later. × on an entry removes it.</li>
+  </ul>
+  <p><button type="button" class="chip" id="lhClose">Close</button></p>
+</dialog>
+<div class="hint-bubble" id="navBubble" hidden></div>
+<script src="shell.js"></script>
+</body>
+</html>

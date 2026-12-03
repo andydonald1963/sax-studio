@@ -1,0 +1,6 @@
+/* Combined app: Transcribe uses the whole window (not the square LP), same 1959 look */
+html.tx-full .board{height:100vh}
+html.tx-full .sleeve-slot{align-items:stretch;justify-content:stretch}
+html.tx-full .hero{flex-basis:15%}
+html.tx-full .ttl .t1{font-size:5.2em}
+html.in-shell #helpBtn,html.in-shell .hints-tog{display:none}

@@ -1,0 +1,638 @@
+/* Tenor Sax Studio: Scale play list.
+   Groups (scale + pattern + tempo + repeats + direction) with one row per key, like Transcribe's sections list.
+   Tick, reorder (drag or ↑↓), then Play runs ticked keys in the order shown. Old lists with “N keys round the cycle”
+   are opened as groups. Kept in localStorage; Export / Import as .json. */
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id), S = window.__sax, st = S.state;
+  const KEY = 'saxStudio.scalePlaylist';
+  let items = [], loopList = false, cursor = 0, activeId = null;
+  const P = { on: false, qi: 0, rep: 0, switching: false, saved: null, id: null };
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const DIR = {
+    fourths:    { step: -7, label: '♭ 4ths',  title: 'Cycle of 4ths: C F B♭ E♭ A♭ D♭ G♭ …' },
+    fifths:     { step: 7,  label: '♯ 5ths',  title: 'Cycle of 5ths: C G D A E B F♯ …' },
+    'chrom-up': { step: 1,  label: 'Chrom ↑', title: 'Chromatic up: C D♭ D E♭ E F …' },
+    'chrom-down':{ step: -1, label: 'Chrom ↓', title: 'Chromatic down: C B B♭ A A♭ G …' },
+    random:     { step: 0,  label: 'Random',  title: 'The keys of this group in a shuffled order' },
+  };
+  const DIRS = Object.keys(DIR);
+  const HOW = [
+    { v: 'just', label: 'Just this key' },
+    { v: 'fourths', label: 'All 12 in 4ths (C F B♭ …)' },
+    { v: 'fifths', label: 'All 12 in 5ths (C G D …)' },
+    { v: 'chrom-up', label: 'All 12 chromatic up (C D♭ D …)' },
+    { v: 'chrom-down', label: 'All 12 chromatic down (C B B♭ …)' },
+    { v: 'random', label: 'All 12 in random order' },
+  ];
+
+  const parseKey = (v) => { const [mode, letter, acc] = String(v).split(':'); return { mode, letter: +letter, acc: +acc }; };
+  const pcOf = (v) => S.rootPcOf(parseKey(v));
+  const keyOpt = (v) => [...$('keySel').options].find((o) => o.value === v);
+  const tonicOf = (v) => { try { return S.tonicName(parseKey(v)); } catch (e) { const o = keyOpt(v); return o ? o.textContent.split(' · ')[0].split(' ')[0] : v; } };
+  function pickKey(mode, pc) {
+    const c = S.keyChoice(mode, pc);
+    return c ? c.value : null;
+  }
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; }
+    return arr;
+  }
+  function makeKeys(start, dir, n) {
+    const mode = String(start).split(':')[0];
+    n = Math.max(1, Math.min(12, n || 12));
+    const use = dir === 'random' ? 'fifths' : dir;
+    const step = (DIR[use] || DIR.fifths).step;
+    const startPc = pcOf(start);
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const v = pickKey(mode, ((startPc + step * i) % 12 + 12) % 12);
+      if (v) out.push({ id: uid(), on: true, key: v, tempo: null });
+    }
+    return dir === 'random' ? shuffle(out) : out;
+  }
+  function reorderKeys(keys, dir, start) {
+    if (dir === 'random') return shuffle(keys.slice());
+    const step = (DIR[dir] || DIR.fifths).step;
+    const origin = start && keys.some((k) => k.key === start) ? start : keys[0].key;
+    const oPc = pcOf(origin);
+    // how many steps along this cycle from the start key (0–11)
+    const idx = (pc) => { for (let i = 0; i < 12; i++) if ((((oPc + step * i) % 12) + 12) % 12 === pc) return i; return 0; };
+    return keys.slice().sort((a, b) => idx(pcOf(a.key)) - idx(pcOf(b.key)));
+  }
+  const formOf = (mode, form) => mode === 'minor' ? (['natural', 'harmonic', 'melodic'].includes(form) ? form : 'natural') : mode === 'dim' ? (form === 'wh' ? 'wh' : 'hw') : null;
+  const patOk = (p) => !!(S.PATTERNS && S.PATTERNS[p]);
+
+  function cleanKey(x) {
+    if (!x || typeof x !== 'object' || typeof x.key !== 'string') return null;
+    let key = x.key; if (!keyOpt(key)) { const g = $('keySel').querySelector(`optgroup[data-mode="${String(key).split(':')[0]}"]`); if (!g || !g.querySelector('option')) return null; key = g.querySelector('option').value; }
+    const tempo = x.tempo == null || x.tempo === '' ? null : Math.max(40, Math.min(240, Math.round(+x.tempo)));
+    const repsIn = x.reps == null || x.reps === '' ? null : Math.max(1, Math.min(8, Math.round(+x.reps)));
+    return { id: typeof x.id === 'string' ? x.id : uid(), on: x.on !== false, key, tempo: Number.isFinite(tempo) ? tempo : null, reps: Number.isFinite(repsIn) ? repsIn : null };
+  }
+  function cleanGroup(x) {
+    if (!x || typeof x !== 'object') return null;
+    if (x.kind === 'longtones') return cleanLong(x);
+    // old row (version 1): a single key plus “how many keys” and a direction — become a group
+    if (!Array.isArray(x.keys) && (typeof x.key === 'string')) {
+      let key = x.key; if (!keyOpt(key)) { const g = $('keySel').querySelector(`optgroup[data-mode="${String(key).split(':')[0]}"]`); if (!g || !g.querySelector('option')) return null; key = g.querySelector('option').value; }
+      const n = Math.max(1, Math.min(12, Math.round(+x.keys || 1)));
+      const dir = x.dir === 'sharps' ? 'fifths' : x.dir === 'flats' ? 'fourths' : (DIRS.includes(x.dir) ? x.dir : 'fourths');
+      x = { ...x, kind: 'group', start: key, dir, keys: makeKeys(key, dir, n).map((k, i) => ({ ...k, on: x.on !== false })) };
+    }
+    const keys = (Array.isArray(x.keys) ? x.keys : []).map(cleanKey).filter(Boolean);
+    if (!keys.length) return null;
+    const start = typeof x.start === 'string' && keyOpt(x.start) ? x.start : keys[0].key;
+    const mode = start.split(':')[0];
+    const reps = Math.max(1, Math.min(8, Math.round(+x.reps || 1)));
+    keys.forEach((k) => { if (k.reps == null) k.reps = reps; });
+    return {
+      id: typeof x.id === 'string' ? x.id : uid(), kind: 'group', on: x.on !== false, open: x.open !== false,
+      mode, form: formOf(mode, x.form), pattern: patOk(x.pattern) ? x.pattern : 'straight',
+      tempo: Math.max(40, Math.min(240, Math.round(+x.tempo || 100))),
+      upDown: x.upDown !== false, reps,
+      dir: DIRS.includes(x.dir) ? x.dir : 'fourths', shuffleOnLoop: !!x.shuffleOnLoop, customOrder: !!x.customOrder,
+      start, keys,
+    };
+  }
+  function cleanLong(x) {
+    const notes = (Array.isArray(x.notes) ? x.notes : []).map((n) => {
+      if (typeof n === 'number' && n >= 58 && n <= 96) return { id: uid(), on: true, midi: n };
+      if (n && typeof n === 'object' && isFinite(+n.midi)) return { id: typeof n.id === 'string' ? n.id : uid(), on: n.on !== false, midi: Math.round(+n.midi) };
+      return null;
+    }).filter(Boolean);
+    if (!notes.length) return null;
+    return {
+      id: typeof x.id === 'string' ? x.id : uid(), kind: 'longtones', on: x.on !== false, open: x.open !== false,
+      hold: Math.max(4, Math.min(30, Math.round(+x.hold || 8))), rest: Math.max(0, Math.min(15, +x.rest || 3)),
+      drone: !!x.drone, messa: ['steady', 'swell', 'cresc', 'dim'].includes(x.messa) ? x.messa : 'steady',
+      centsBand: Math.max(4, Math.min(40, +x.centsBand || 10)), dbBand: Math.max(1, Math.min(12, +x.dbBand || 3)),
+      notes,
+    };
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem(KEY) || 'null');
+      if (d && Array.isArray(d.items)) {
+        items = d.items.map(cleanGroup).filter(Boolean);
+        loopList = !!d.loop;
+        if (typeof d.active === 'string' && items.some((g) => g.id === d.active)) activeId = d.active;
+        else if (Number.isInteger(d.active) && items[d.active]) activeId = items[d.active].id;
+        else if (items[0]) activeId = items[0].id;
+      }
+    } catch (e) { /* none yet */ }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ app: 'Tenor Sax Studio', kind: 'scale play list', version: 3, loop: loopList, active: activeId, items })); } catch (e) { /* storage blocked */ }
+  }
+  function activeIndex() {
+    const i = items.findIndex((g) => g.id === activeId);
+    return i >= 0 ? i : (items.length ? 0 : -1);
+  }
+  function setActive(gi, quiet) {
+    const g = items[gi];
+    activeId = g ? g.id : null;
+    if (g) g.open = true;
+    if (!quiet) { save(); render(); }
+  }
+
+  const patName = (p) => (S.PATTERNS[p] || {}).label || p;
+  const formTag = (g) => g.mode === 'dim' ? (g.form === 'wh' ? ' (whole-half)' : ' (half-whole)') : g.mode === 'minor' && g.form !== 'natural' ? ` (${g.form})` : '';
+  const scaleName = (g) => { const M = S.MODE_INFO[g.mode]; return ((M && M.label) || g.mode).replace(/\s*\(.*\)/, '') + formTag(g); };
+  const groupTitle = (g) => g.kind === 'longtones' ? longTitle(g) : `${scaleName(g)} · ${patName(g.pattern)}`;
+  const longTitle = (g) => `Long tones · ${g.hold} s hold` + (g.notes.length ? ` · ${g.notes.length} note${g.notes.length === 1 ? '' : 's'}` : '');
+  const label = (g) => groupTitle(g);
+  const noteName = (m) => { try { return S.spelledName(S.writtenSpell(m)); } catch (e) { return String(m); } };
+
+  function currentHow() { return ($('splAddHow') && $('splAddHow').value) || ($('splAddHowHere') && $('splAddHowHere').value) || 'just'; }
+  function currentGroup(how) {
+    if (!st.key) return null;
+    how = how || currentHow();
+    const start = $('keySel').value;
+    const dir = how === 'just' ? 'fourths' : how;
+    const n = how === 'just' ? 1 : 12;
+    const form = st.key.mode === 'minor' ? st.minorForm : st.key.mode === 'dim' ? st.dimForm : null;
+    return cleanGroup({ key: start, start, form, pattern: st.pattern, tempo: st.tempo, upDown: st.upDown, reps: 1, dir, keys: makeKeys(start, dir, n) });
+  }
+  function add(it, quiet) {
+    const g = it && it.kind === 'longtones' ? cleanLong(it) : (it && (it.kind === 'group' || it.keys || it.key) ? cleanGroup(it) : null);
+    if (!g) { note('Choose a scale first (Single note can’t go in the list)'); return; }
+    items.push(g); activeId = g.id; g.open = true; save(); render();
+    if (!quiet) note(g.kind === 'longtones' ? `Added “${longTitle(g)}”` : `Added “${groupTitle(g)}” · ${g.keys.length} key${g.keys.length === 1 ? '' : 's'}`);
+    return g;
+  }
+  function addCurrent(how) { add(currentGroup(how)); tab(true); }
+
+  const PRESETS = [
+    { name: 'Major scales round the cycle of 4ths (all 12 keys)', make: () => cleanGroup({ start: 'major:0:0', pattern: 'straight', tempo: 100, dir: 'fourths', keys: makeKeys('major:0:0', 'fourths', 12) }) },
+    { name: 'Major scales round the cycle of 5ths (all 12 keys)', make: () => cleanGroup({ start: 'major:0:0', pattern: 'straight', tempo: 100, dir: 'fifths', keys: makeKeys('major:0:0', 'fifths', 12) }) },
+    { name: 'Major in 4ths round the 4ths', make: () => cleanGroup({ start: 'major:0:0', pattern: 'fourths', tempo: 90, dir: 'fourths', keys: makeKeys('major:0:0', 'fourths', 12) }) },
+    { name: 'Whole-half diminished in its 3 keys (C, F, B♭)', make: () => cleanGroup({ start: 'dim:0:0', form: 'wh', pattern: 'straight', tempo: 90, dir: 'fourths', keys: makeKeys('dim:0:0', 'fourths', 3) }) },
+    { name: 'Dorian in thirds round the cycle of 4ths', make: () => cleanGroup({ start: 'dorian:1:0', pattern: 'thirds', tempo: 90, dir: 'fourths', keys: makeKeys('dorian:1:0', 'fourths', 12) }) },
+    { name: 'Blues warm-up: blues scale in C, F and G', make: () => cleanGroup({ start: 'blues:0:0', pattern: 'straight', tempo: 110, reps: 2, dir: 'fourths', customOrder: true, keys: ['blues:0:0', 'blues:3:0', 'blues:4:0'].map((key) => ({ id: uid(), on: true, key, tempo: null })) }) },
+  ];
+
+  function fillHow(sel) {
+    if (!sel || sel.options.length) return;
+    HOW.forEach((h) => { const o = document.createElement('option'); o.value = h.v; o.textContent = h.label; sel.appendChild(o); });
+  }
+  fillHow($('splAddHow')); fillHow($('splAddHowHere'));
+  const syncHow = (from, to) => { if (from && to && to.value !== from.value) to.value = from.value; };
+  if ($('splAddHow') && $('splAddHowHere')) {
+    $('splAddHow').addEventListener('change', () => syncHow($('splAddHow'), $('splAddHowHere')));
+    $('splAddHowHere').addEventListener('change', () => syncHow($('splAddHowHere'), $('splAddHow')));
+  }
+  PRESETS.forEach((p, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = p.name; $('splPreset').appendChild(o); });
+  $('splPreset').addEventListener('change', (e) => { const p = PRESETS[+e.target.value]; e.target.value = ''; if (!p) return; add(p.make(), true); note(`Added “${p.name}”`); e.target.blur(); tab(true); });
+
+  // ---------- list ----------
+  const list = $('splList');
+  function tickedKeys(g) { return (g.keys || []).filter((k) => k.on); }
+  function tickedNotes(g) { return (g.notes || []).filter((n) => n.on); }
+  function queue() {
+    const out = [];
+    const gi = activeIndex(), g = items[gi];
+    if (!g || g.on === false) return out;
+    if (g.kind === 'longtones') tickedNotes(g).forEach((n, i, a) => out.push({ type: 'lt', gi, ki: g.notes.indexOf(n), g, n, first: i === 0, last: i === a.length - 1 }));
+    else tickedKeys(g).forEach((k, i, a) => out.push({ type: 'key', gi, ki: g.keys.indexOf(k), g, k, first: i === 0, last: i === a.length - 1 }));
+    return out;
+  }
+  function keyCount() {
+    const g = items[activeIndex()];
+    if (!g || g.on === false) return 0;
+    return g.kind === 'longtones' ? tickedNotes(g).length : tickedKeys(g).length;
+  }
+  function playingAt() { return P.on ? queue()[P.qi] : null; }
+
+  const SEC_COLS = ['#6FC9D2', '#E8B04B', '#E58A73', '#8FBF7A', '#B39DDB', '#F2C14E', '#7FB3D5', '#D98CB3'];
+  function colOf(i) { return SEC_COLS[i % SEC_COLS.length]; }
+
+  function typeLabel(g) {
+    if (!g) return '';
+    if (g.kind === 'longtones') return longTitle(g);
+    const dir = DIR[g.dir] ? ' · ' + DIR[g.dir].label : '';
+    return groupTitle(g) + dir;
+  }
+  function typeShort(mode) {
+    const M = (S.MODE_INFO || {})[mode];
+    return (M && M.label) ? M.label.replace(/\s*\(.*\)/, '') : mode;
+  }
+  function fillType() {
+    const sel = $('splType'); if (!sel) return;
+    const gi = activeIndex();
+    const cur = items[gi] ? 'g:' + items[gi].id : '';
+    const modes = Object.keys(S.MODE_INFO || {});
+    sel.innerHTML = '';
+    if (!items.length) {
+      const z = document.createElement('option'); z.value = ''; z.textContent = 'Choose a scale type…';
+      sel.appendChild(z);
+    } else {
+      const yours = document.createElement('optgroup'); yours.label = 'Your scales';
+      items.forEach((g) => {
+        const o = document.createElement('option'); o.value = 'g:' + g.id; o.textContent = typeLabel(g);
+        yours.appendChild(o);
+      });
+      sel.appendChild(yours);
+    }
+    const startG = document.createElement('optgroup'); startG.label = 'Start a scale type';
+    modes.forEach((mode) => {
+      const o = document.createElement('option'); o.value = 'type:' + mode; o.textContent = typeShort(mode);
+      startG.appendChild(o);
+    });
+    sel.appendChild(startG);
+    sel.value = cur;
+    if (cur && sel.value !== cur) sel.value = '';
+  }
+  function nKeysFor(mode) {
+    if (mode === 'dim') return 3;
+    if (mode === 'whole') return 2;
+    if (mode === 'chrom') return 1;
+    return 12;
+  }
+  function startKeyFor(mode) {
+    const cur = $('keySel') && $('keySel').value;
+    if (cur && String(cur).split(':')[0] === mode) return cur;
+    const og = $('keySel') && $('keySel').querySelector('optgroup[data-mode="' + mode + '"]');
+    if (og && og.querySelector('option')) return og.querySelector('option').value;
+    return mode + ':0:0';
+  }
+  function ensureType(mode) {
+    if (!S.MODE_INFO || !S.MODE_INFO[mode]) return null;
+    const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
+    const pat = patOk(st.pattern) ? st.pattern : 'straight';
+    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && g.mode === mode && (form == null || g.form === form));
+    const hit = hits.find(({ g }) => g.pattern === pat) || hits[0];
+    if (hit) { setActive(hit.i); return hit.g; }
+    const startK = startKeyFor(mode);
+    const g = cleanGroup({ start: startK, form, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir: 'fourths', keys: makeKeys(startK, 'fourths', nKeysFor(mode)) });
+    if (!g) { note('Couldn’t start that scale type'); return null; }
+    items.push(g); activeId = g.id; g.open = true; save(); render();
+    note('Showing “' + groupTitle(g) + '” on its own');
+    return g;
+  }
+  function render() {
+    const gi = activeIndex();
+    if (gi >= 0 && items[gi]) activeId = items[gi].id;
+    fillType();
+    const nG = items.length, g = gi >= 0 ? items[gi] : null;
+    $('splCount').textContent = nG ? '(' + nG + ')' : '';
+    $('splEmpty').hidden = nG > 0;
+    const now = playingAt();
+    list.innerHTML = !g ? '' : (g.kind === 'longtones' ? renderLong(g, gi, now) : renderGroup(g, gi, now));
+  }
+  function dirOptions(g) {
+    return DIRS.map((d) => `<option value="${d}"${d === g.dir ? ' selected' : ''}>${DIR[d].label}</option>`).join('');
+  }
+  function renderGroup(g, gi, now) {
+    const nOn = tickedKeys(g).length, mixed = nOn > 0 && nOn < g.keys.length;
+    const litG = now && now.gi === gi;
+    const names = g.keys.filter((k) => k.on).map((k) => tonicOf(k.key)).join(', ') || 'none ticked';
+    const fold = g.open ? '▾' : '▸';
+    return `<li class="spl-g${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="group" draggable="true">
+      <div class="spl-ghd r1">
+        <span class="grip" title="Drag to change the order">⋮⋮</span>
+        <button type="button" class="spl-ib spl-fold ib" data-a="fold" title="${g.open ? 'Hide the keys of this group' : 'Show the keys of this group'}">${fold}</button>
+        <input type="checkbox" data-a="gon" ${nOn && g.on !== false ? 'checked' : ''} ${mixed ? 'data-mixed="1"' : ''} title="Tick or untick every key in this group">
+        <span class="spl-name" data-a="gpick" title="${esc(groupTitle(g))}: ${esc(names)}">${esc(groupTitle(g))}</span>
+        <button type="button" class="spl-ib ib" data-a="gup" title="Move this group up"${gi === 0 ? ' disabled' : ''}>↑</button>
+        <button type="button" class="spl-ib ib" data-a="gdown" title="Move this group down"${gi === items.length - 1 ? ' disabled' : ''}>↓</button>
+        <button type="button" class="spl-ib ib" data-a="gset" title="Replace this group’s scale, pattern and tempo with the settings on the Practise tab (the keys stay as they are)">⟳</button>
+        <button type="button" class="spl-ib ib del" data-a="gdel" title="Remove this group from the list">×</button>
+      </div>
+      <div class="spl-g2">
+        <span title="Tempo for every key in this group, unless a key has its own">♩</span>
+        <input type="number" min="40" max="240" step="1" data-a="gtempo" value="${g.tempo}" title="Tempo for this group (40–240 beats per minute)">
+        <select data-a="greps" title="Set every key in this scale to this many repeats. This is an override: it updates each key’s own setting.">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === g.reps ? ' selected' : ''}>×${n}</option>`).join('')}</select>
+        <select data-a="gdir" title="${esc(DIR[g.dir].title)}. Changing this re-orders the keys (you’ll be asked first if you have dragged them yourself).">${dirOptions(g)}</select>
+        ${g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button>` : ''}
+        <span class="spl-ud" title="${g.upDown ? 'Up and back down' : 'Up only'}">${g.upDown ? '⇅' : '↑'}</span>
+      </div>
+      ${g.dir === 'random' ? `<label class="spl-shuff" title="When the list loops, shuffle this group’s keys again"><input type="checkbox" data-a="shuffleloop" ${g.shuffleOnLoop ? 'checked' : ''}> Shuffle each time the list loops</label>` : ''}
+      ${g.open ? '' : `<div class="spl-sum">${esc(names)} · ${nOn} of ${g.keys.length}</div>`}
+      ${g.open ? `<ol class="spl-keys">${g.keys.map((k, ki) => renderKey(g, gi, k, ki, now)).join('')}</ol>` : ''}
+    </li>`;
+  }
+  function renderKey(g, gi, k, ki, now) {
+    const lit = now && now.type === 'key' && now.gi === gi && now.ki === ki;
+    const last = ki === g.keys.length - 1;
+    const c = colOf(ki);
+    return `<li class="spl-k${lit ? ' now' : ''}${k.on ? '' : ' off'}" data-gi="${gi}" data-ki="${ki}" data-kind="key" draggable="true" style="--c:${c}">
+      <div class="r1">
+        <span class="grip" title="Drag to change the order">⋮⋮</span>
+        <span class="spl-n sn" title="Key ${ki + 1} in this group">${ki + 1}:</span>
+        <input type="checkbox" data-a="on" ${k.on ? 'checked' : ''} title="Play this key in the list (untick to skip it)">
+        <span class="spl-name" data-a="pick" title="${esc(tonicOf(k.key))}: click to show it on the stave (or jump to it while the list plays)">${esc(tonicOf(k.key))}</span>
+        <select class="reps" data-a="kreps" title="How many times to play this key before moving on">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === (k.reps || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>
+      </div>
+      <div class="r2">
+        <input type="number" min="40" max="240" step="1" data-a="ktempo" value="${k.tempo == null ? '' : k.tempo}" placeholder="—" title="Leave blank to use the group’s tempo, or set a tempo just for this key">
+        <button type="button" class="spl-ib ib" data-a="up" title="Move this key up"${ki === 0 ? ' disabled' : ''}>↑</button>
+        <button type="button" class="spl-ib ib" data-a="down" title="Move this key down"${last ? ' disabled' : ''}>↓</button>
+        <button type="button" class="spl-ib ib del" data-a="del" title="Remove this key from the group">×</button>
+      </div>
+    </li>`;
+  }
+  function renderLong(g, gi, now) {
+    const nOn = tickedNotes(g).length, mixed = nOn > 0 && nOn < g.notes.length;
+    const litG = now && now.gi === gi;
+    const names = g.notes.filter((n) => n.on).map((n) => noteName(n.midi)).join(', ') || 'none ticked';
+    return `<li class="spl-g spl-lt${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="longtones" draggable="true">
+      <div class="spl-ghd r1">
+        <span class="grip" title="Drag to change the order">⋮⋮</span>
+        <button type="button" class="spl-ib spl-fold ib" data-a="fold" title="${g.open ? 'Hide the notes' : 'Show the notes'}">${g.open ? '▾' : '▸'}</button>
+        <input type="checkbox" data-a="gon" ${nOn && g.on !== false ? 'checked' : ''} title="Tick or untick every note in this exercise">
+        <span class="spl-name" data-a="lpick" title="${esc(longTitle(g))}">${esc(longTitle(g))}</span>
+        <button type="button" class="spl-ib ib" data-a="gup" title="Move this group up"${gi === 0 ? ' disabled' : ''}>↑</button>
+        <button type="button" class="spl-ib ib" data-a="gdown" title="Move this group down"${gi === items.length - 1 ? ' disabled' : ''}>↓</button>
+        <button type="button" class="spl-ib ib del" data-a="gdel" title="Remove this long-tones exercise from the list">×</button>
+      </div>
+      ${g.open ? '' : `<div class="spl-sum">${esc(names)}</div>`}
+      ${g.open ? `<ol class="spl-keys">${g.notes.map((n, ki) => `<li class="spl-k${now && now.gi === gi && now.ki === ki ? ' now' : ''}${n.on ? '' : ' off'}" data-gi="${gi}" data-ki="${ki}" data-kind="ltnote" draggable="true" style="--c:${colOf(ki)}">
+        <div class="r1">
+          <span class="grip" title="Drag to change the order">⋮⋮</span>
+          <span class="spl-n sn" title="Note ${ki + 1} in this exercise">${ki + 1}:</span>
+          <input type="checkbox" data-a="on" ${n.on ? 'checked' : ''} title="Play this note (untick to skip it)">
+          <span class="spl-name" data-a="pick">${esc(noteName(n.midi))}</span>
+        </div>
+        <div class="r2">
+          <button type="button" class="spl-ib ib" data-a="up" title="Move this note up"${ki === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" class="spl-ib ib" data-a="down" title="Move this note down"${ki === g.notes.length - 1 ? ' disabled' : ''}>↓</button>
+          <button type="button" class="spl-ib ib del" data-a="del" title="Remove this note">×</button>
+        </div>
+      </li>`).join('')}</ol>` : ''}
+    </li>`;
+  }
+
+  const giOf = (el) => { const li = el.closest('[data-gi]'); return li ? +li.dataset.gi : -1; };
+  const kiOf = (el) => { const li = el.closest('[data-ki]'); return li && li.dataset.ki !== undefined ? +li.dataset.ki : -1; };
+
+  list.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]'); if (!a) return;
+    const act = a.dataset.a, gi = giOf(a), ki = kiOf(a); if (gi < 0) return;
+    const g = items[gi];
+    if (act === 'fold') { g.open = !g.open; save(); render(); }
+    else if (act === 'gup' && gi > 0) moveGroup(gi, gi - 1);
+    else if (act === 'gdown' && gi < items.length - 1) moveGroup(gi, gi + 2);
+    else if (act === 'gdel') { if (!window.confirm(`Remove “${groupTitle(g)}” from your scales?`)) return; if (P.on && queue()[P.qi] && queue()[P.qi].gi === gi) stopList('Stopped (scale removed)'); items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; save(); render(); }
+    else if (act === 'gset') { const c = currentGroup('just'); if (!c) { note('Choose a scale on the Practise tab first'); return; } g.mode = c.mode; g.form = c.form; g.pattern = c.pattern; g.tempo = c.tempo; g.upDown = c.upDown; save(); render(); note(`Group is now “${groupTitle(g)}”`); }
+    else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
+    else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
+    else if (act === 'gpick' && g.kind !== 'longtones') { if (!P.on) { applyKeyItem(g, tickedKeys(g)[0] || g.keys[0]); render(); } }
+    else if (act === 'lpick' && window.__lt) { if (!P.on) window.__lt.openFromList(g); }
+    else if (act === 'up' && ki > 0) moveChild(g, ki, ki - 1);
+    else if (act === 'down' && ki >= 0 && ki < kids(g).length - 1) moveChild(g, ki, ki + 2);
+    else if (act === 'del' && ki >= 0) {
+      const arr = kids(g);
+      if (arr.length <= 1) { if (!window.confirm(`Remove “${groupTitle(g)}” from your scales?`)) return; items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; }
+      else arr.splice(ki, 1);
+      if (g.kind !== 'longtones') g.customOrder = true;
+      save(); render();
+    }
+  });
+  list.addEventListener('change', (e) => {
+    const a = e.target.dataset.a, gi = giOf(e.target), ki = kiOf(e.target); if (gi < 0 || !a) return;
+    const g = items[gi];
+    if (a === 'gon') { const on = e.target.checked; g.on = on; kids(g).forEach((k) => { k.on = on; }); }
+    else if (a === 'on' && ki >= 0) kids(g)[ki].on = e.target.checked;
+    else if (a === 'gtempo') g.tempo = Math.max(40, Math.min(240, Math.round(+e.target.value || g.tempo)));
+    else if (a === 'greps') { g.reps = Math.max(1, Math.min(8, +e.target.value || 1)); g.keys.forEach((k) => { k.reps = g.reps; }); }
+    else if (a === 'kreps' && ki >= 0) g.keys[ki].reps = Math.max(1, Math.min(8, +e.target.value || 1));
+    else if (a === 'gdir') setDir(g, e.target.value);
+    else if (a === 'shuffleloop') g.shuffleOnLoop = e.target.checked;
+    else if (a === 'ktempo' && ki >= 0) { const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v))); }
+    save(); render();
+    // restore mixed checkboxes after render
+    requestAnimationFrame(markMixed);
+  });
+  function kids(g) { return g.kind === 'longtones' ? g.notes : g.keys; }
+  function markMixed() {
+    list.querySelectorAll('input[data-a="gon"]').forEach((box) => {
+      const gi = giOf(box), g = items[gi]; if (!g) return;
+      const arr = kids(g), n = arr.filter((x) => x.on).length;
+      box.indeterminate = n > 0 && n < arr.length;
+    });
+  }
+  function setDir(g, dir, opts) {
+    if (!DIRS.includes(dir) || g.kind === 'longtones') return false;
+    if (g.customOrder && dir !== 'random' && !(opts && opts.force)) {
+      if (!window.confirm('This will put the keys back into ' + DIR[dir].title.split(':')[0].toLowerCase() + ' order and lose the order you set. Continue?')) { render(); return false; }
+    }
+    g.dir = dir;
+    g.keys = dir === 'random' ? shuffle(g.keys.slice()) : reorderKeys(g.keys, dir, g.start);
+    g.customOrder = false;
+    save(); render();
+    return true;
+  }
+  function moveGroup(from, to) {
+    const it = items.splice(from, 1)[0]; if (to > from) to--; items.splice(Math.max(0, to), 0, it);
+    save(); render();
+  }
+  function moveChild(g, from, to) {
+    const arr = kids(g), it = arr.splice(from, 1)[0]; if (to > from) to--; arr.splice(Math.max(0, to), 0, it);
+    if (g.kind !== 'longtones') g.customOrder = true;
+    save(); render();
+  }
+  function qIndex(gi, ki) { const q = queue(); const i = q.findIndex((x) => x.gi === gi && x.ki === ki); return i < 0 ? 0 : i; }
+
+  // drag: groups move among groups; keys move within their group (or long-tone notes within theirs)
+  let drag = null;
+  const rows = (sel) => [...list.querySelectorAll(sel)];
+  list.addEventListener('dragstart', (e) => {
+    const li = e.target.closest('li'); if (!li || e.target.closest('input, select, button')) { e.preventDefault(); return; }
+    drag = { kind: li.dataset.kind, gi: +li.dataset.gi, ki: li.dataset.ki === undefined ? -1 : +li.dataset.ki };
+    li.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    try { e.dataTransfer.setData('text/plain', JSON.stringify(drag)); } catch (er) { /* */ }
+  });
+  list.addEventListener('dragend', () => { list.querySelectorAll('.dragging, .over-top, .over-bot').forEach((x) => x.classList.remove('dragging', 'over-top', 'over-bot')); drag = null; });
+  list.addEventListener('dragover', (e) => {
+    if (!drag) return; e.preventDefault();
+    list.querySelectorAll('.over-top, .over-bot').forEach((x) => x.classList.remove('over-top', 'over-bot'));
+    const li = e.target.closest('li'); if (!li) return;
+    const r = li.getBoundingClientRect();
+    li.classList.add(e.clientY < r.top + r.height / 2 ? 'over-top' : 'over-bot');
+  });
+  list.addEventListener('drop', (e) => {
+    if (!drag) return; e.preventDefault();
+    const li = e.target.closest('li');
+    const edge = (el) => (el && e.clientY >= el.getBoundingClientRect().top + el.getBoundingClientRect().height / 2 ? 1 : 0);
+    if (drag.kind === 'group' || drag.kind === 'longtones') {
+      const target = e.target.closest('li[data-kind="group"], li[data-kind="longtones"]') || list.lastElementChild;
+      let to = items.length;
+      if (target && (target.dataset.kind === 'group' || target.dataset.kind === 'longtones')) to = +target.dataset.gi + edge(target);
+      const from = drag.gi; drag = null; moveGroup(from, to);
+    } else {
+      const t = e.target.closest('li[data-kind="key"], li[data-kind="ltnote"]');
+      const gi = t ? +t.dataset.gi : drag.gi;
+      if (gi !== drag.gi) { drag = null; render(); return; }   // keys stay in their group
+      const g = items[gi]; const arr = kids(g);
+      let to = arr.length;
+      if (t && +t.dataset.gi === gi) to = +t.dataset.ki + edge(t);
+      const from = drag.ki; drag = null; moveChild(g, from, to);
+    }
+  });
+
+  // ---------- apply & play ----------
+  function clickSeg(id, v) { const b = document.querySelector(`#${id} button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); }
+  function applyKeyItem(g, k) {
+    if (st.mode !== 'scales') clickSeg('modeSeg', 'scales');
+    if ($('keySel').value !== k.key) { $('keySel').value = k.key; $('keySel').dispatchEvent(new Event('change')); }
+    if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
+    if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
+    if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
+    S.setTempo(k.tempo != null ? k.tempo : g.tempo);
+    if (P.on) { st.loopMode = 'off'; S.clearLoop(); st.thruKeys = 1; S.syncThru(); }
+  }
+  function startItem() {
+    const q = queue(), it = q[P.qi]; if (!it) { stopList('Finished this scale'); return; }
+    P.id = it.type === 'key' ? it.k.id : it.n.id;
+    if (it.type === 'lt') {
+      render(); status();
+      if (!window.__lt) { note('Long tones is not available'); stopList('Stopped'); return; }
+      window.__lt.run(it.g, { fromList: true, noteIndex: it.ki, onDone: (why) => {
+        if (!P.on || P.switching) return;
+        if (why !== 'natural') { stopList('Stopped'); return; }
+        advance();
+      } });
+      return;
+    }
+    applyKeyItem(it.g, it.k);
+    st.countIn = (P.rep === 0) ? P.saved.countIn : 0;
+    render(); status();
+    S.startPlayback();
+  }
+  function play() {
+    if (P.on) { stopList('Stopped'); return; }
+    const t = queue(); if (!t.length) { note(items.length ? 'Tick at least one key (or long-tones note) to play' : 'Pick a scale first'); return; }
+    P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
+    P.on = true; P.rep = 0;
+    P.qi = (t[cursor] ? cursor : 0);
+    $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
+    startItem();
+  }
+  function stopList(msg) {
+    if (!P.on) return;
+    P.on = false; P.switching = true;
+    if (window.__lt && window.__lt.running && window.__lt.running()) window.__lt.stop('stopped');
+    if (S.isPlaying()) S.stopPlayback();
+    P.switching = false;
+    const sv = P.saved; if (sv) { st.loopMode = sv.loopMode; st.thruKeys = sv.thruKeys; st.thruDir = sv.thruDir; st.countIn = sv.countIn; S.syncThru(); }
+    cursor = P.qi; $('splPlay').textContent = '▶ Play'; $('splPlay').classList.remove('on');
+    render(); note(msg || 'Stopped');
+  }
+  function step(dir) {
+    const t = queue(); if (!t.length) return null;
+    const from = P.on ? P.qi : cursor;
+    if (dir > 0) { const n = t.findIndex((_, i) => i > from); return n >= 0 ? n : (loopList ? 0 : null); }
+    let p = -1; t.forEach((_, i) => { if (i < from) p = i; }); return p >= 0 ? p : (loopList ? t.length - 1 : null);
+  }
+  function jump(qi) { P.switching = true; if (window.__lt && window.__lt.running && window.__lt.running()) window.__lt.stop('stopped'); if (S.isPlaying()) S.stopPlayback(); P.switching = false; P.qi = qi; P.rep = 0; startItem(); }
+  function jumpTo(gi, ki) { jump(qIndex(gi, ki)); }
+  function nextPrev(dir) {
+    const t = queue(); if (!t.length) return;
+    let i = step(dir); if (i === null) i = dir > 0 ? 0 : t.length - 1;
+    if (P.on) jump(i); else { cursor = i; const it = t[i]; if (it && it.type === 'key') applyKeyItem(it.g, it.k); render(); }
+  }
+  function maybeReshuffleOnLoop(from, to) {
+    if (from === null || to === null || to >= from) return;
+    items.forEach((g) => { if (g.kind !== 'longtones' && g.dir === 'random' && g.shuffleOnLoop) g.keys = shuffle(g.keys.slice()); });
+    save();
+  }
+  const keyReps = (it) => {
+    if (!it || it.type !== 'key') return 1;
+    const r = it.k && it.k.reps != null ? it.k.reps : (it.g && it.g.reps);
+    return Math.max(1, Math.min(8, r || 1));
+  };
+  function advance() {
+    if (!P.on) return;
+    const cur = queue()[P.qi];
+    P.rep++;
+    const reps = keyReps(cur);
+    if (P.rep < reps) { startItem(); return; }
+    const from = P.qi, n = step(1);
+    if (n === null) { stopList('Finished this scale'); return; }
+    maybeReshuffleOnLoop(from, n);
+    P.qi = n; P.rep = 0; startItem();
+  }
+  document.addEventListener('sax:stop', (e) => {
+    if (!P.on || P.switching) return;
+    const it = queue()[P.qi];
+    if (it && it.type === 'lt') return;   // long tones reports through onDone
+    if (!(e.detail && e.detail.natural)) { stopList('Stopped'); return; }
+    setTimeout(() => { if (P.on) advance(); }, 0);
+  });
+  function status() {
+    if (!P.on) return;
+    const t = queue(), it = t[P.qi]; if (!it) return;
+    const name = it.type === 'lt' ? noteName(it.n.midi) : tonicOf(it.k.key);
+    const gname = it.type === 'lt' ? 'Long tones' : tonicOf(it.g.start || (it.g.keys[0] && it.g.keys[0].key)) + ' ' + scaleName(it.g);
+    const reps = keyReps(it);
+    $('splNow').textContent = `Playing ${P.qi + 1} of ${t.length} · ${name}${it.type === 'key' && reps > 1 ? ` · time ${P.rep + 1} of ${reps}` : ''} · ${groupTitle(it.g)}`;
+  }
+  let noteT = 0;
+  function note(t) { if (P.on && /^Added|^Group|^Keys/.test(t)) { clearTimeout(noteT); const keep = $('splNow').textContent; $('splNow').textContent = t; noteT = setTimeout(status, 2500); return; } $('splNow').textContent = t; }
+
+  // ---------- controls ----------
+  if ($('splType')) $('splType').addEventListener('change', (e) => {
+    const v = e.target.value;
+    if (P.on) stopList('Stopped');
+    if (v.slice(0, 5) === 'type:') ensureType(v.slice(5));
+    else if (v.slice(0, 2) === 'g:') { activeId = v.slice(2); const g = items[activeIndex()]; if (g) g.open = true; save(); render(); }
+  });
+  $('splAdd').addEventListener('click', () => addCurrent(currentHow()));
+  $('splAddHere').addEventListener('click', () => addCurrent(($('splAddHowHere') && $('splAddHowHere').value) || currentHow()));
+  $('splPlay').addEventListener('click', play);
+  $('splNext').addEventListener('click', () => nextPrev(1));
+  $('splPrev').addEventListener('click', () => nextPrev(-1));
+  $('splLoop').addEventListener('change', (e) => { loopList = e.target.checked; save(); });
+  $('splExport').addEventListener('click', () => {
+    const blob = new Blob([JSON.stringify({ app: 'Tenor Sax Studio', kind: 'scale play list', version: 3, loop: loopList, active: activeId, items }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'scale-play-list.json'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+  $('splImport').addEventListener('click', () => $('splFile').click());
+  $('splFile').addEventListener('change', (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    f.text().then((t) => { const d = JSON.parse(t); const arr = Array.isArray(d) ? d : d.items; if (!Array.isArray(arr)) throw new Error('no items'); stopList(); items = arr.map(cleanGroup).filter(Boolean); if (typeof d.loop === 'boolean') { loopList = d.loop; $('splLoop').checked = loopList; } cursor = 0; activeId = (typeof d.active === 'string' && items.some((g) => g.id === d.active)) ? d.active : (items[0] && items[0].id); save(); render(); note(`Loaded ${items.length} group${items.length === 1 ? '' : 's'} from ${f.name}`); }).catch(() => note(`Couldn’t read ${f.name} as a scale play list`));
+  });
+  function tab(which) {
+    const listOn = which === true || which === 'list';
+    const prefsOn = which === 'prefs' || which === 'settings';
+    const setOn = !listOn && !prefsOn;
+    const col = $('selectCol');
+    col.classList.toggle('spl-on', listOn);
+    col.classList.toggle('spl-prefs', prefsOn);
+    $('splPanel').hidden = !listOn;
+    const block = $('settingsBlock');
+    if (block) block.hidden = !prefsOn;
+    $('splTabList').classList.toggle('on', listOn);
+    $('splTabSet').classList.toggle('on', setOn);
+    const prefsTab = $('splTabPrefs');
+    if (prefsTab) prefsTab.classList.toggle('on', prefsOn);
+    $('splTabList').setAttribute('aria-selected', listOn ? 'true' : 'false');
+    $('splTabSet').setAttribute('aria-selected', setOn ? 'true' : 'false');
+    if (prefsTab) prefsTab.setAttribute('aria-selected', prefsOn ? 'true' : 'false');
+    if (!prefsOn) {
+      document.querySelectorAll('#selectCol details.acc').forEach((d) => { d.open = false; });
+      document.body.classList.remove('acc-open');
+    }
+    try { localStorage.setItem('saxStudio.splTab', listOn ? 'list' : prefsOn ? 'prefs' : 'set'); } catch (e) { /* */ }
+  }
+  $('splTabSet').addEventListener('click', () => tab(false));
+  $('splTabList').addEventListener('click', () => tab(true));
+  if ($('splTabPrefs')) $('splTabPrefs').addEventListener('click', () => tab('prefs'));
+  load(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
+  try {
+    const saved = localStorage.getItem('saxStudio.splTab');
+    if (saved === 'list') tab(true);
+    else if (saved === 'prefs' || saved === 'settings') tab('prefs');
+  } catch (e) { /* */ }
+
+  window.__spl = {
+    items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
+    play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
+    state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
+    tab, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
+    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps,
+  };
+})();

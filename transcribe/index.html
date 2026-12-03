@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en-GB" class="tx-full">
+<head>
+<link rel="icon" href="data:,">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcribe Studio – slow down, loop and learn a solo</title>
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="combined.css">
+</head>
+<body>
+<div class="board">
+  <!-- left panel: the song file and its list of sections (which is also the playlist) -->
+  <aside class="side" aria-label="Song, sections and playlist">
+    <section class="card file-card">
+      <h2 class="card-h">Song</h2>
+      <div class="btn-row">
+        <button type="button" id="openBtn" class="btn btn-teal" title="Open an MP3 or WAV file from your computer (you can also drag one onto the window). The file itself is never changed.">Open audio…</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="saveBtn" class="btn" disabled title="Download your sections (with their order, ticks, repeats and stored drafts), loop, speed and pitch as a small .sax.json file to keep next to the song. The audio file is never changed.">Save choices</button>
+        <button type="button" id="loadBtn" class="btn" disabled title="Load a .sax.json choices file you saved earlier for this song">Load choices…</button>
+      </div>
+      <p class="note" id="autosaveNote" title="Your choices are also kept automatically in this browser, matched by the song's file name and length">Choices are kept automatically in this browser.</p>
+    </section>
+
+    <section class="card sec-card">
+      <div class="card-top">
+        <h2 class="card-h">Sections</h2>
+        <div class="sec-add">
+          <button type="button" id="markBtn" class="btn btn-small" disabled title="Mark sections as it plays (M): the first press marks a start, each press after that ends a section there and starts the next one">M Mark</button>
+          <button type="button" id="secFromLoop" class="btn btn-small" disabled title="Keep the current A–B loop as a new section at the end of the list">+ From loop</button>
+        </div>
+      </div>
+      <ol id="secList" class="list sec-list" aria-label="Sections: click one to loop it, drag to change the order"></ol>
+      <p class="empty" id="secEmpty">No sections yet. Set an A–B loop and press <b>+ From loop</b> (or <b>Make section</b>), or press <b>M</b> as it plays to mark them.</p>
+      <div class="pl-bar">
+        <button type="button" id="plPlayBtn" class="btn btn-small btn-red" disabled title="Play the ticked sections from top to bottom, each repeated as set, at the current speed and pitch, with the Gap setting between them (P)">▶ Play list</button>
+        <label class="check" title="When the last ticked section ends, start again from the top"><input type="checkbox" id="plLoop"> Loop whole list</label>
+        <span class="pl-sum" id="plSum" title="How many sections are ticked to play, and how long the list lasts at the current speed"></span>
+      </div>
+      <div class="rec-card" aria-label="Record yourself">
+        <div class="rec-row">
+          <button type="button" id="recBtn" class="btn btn-small btn-rec" disabled title="Record yourself playing the selected section (R). Your take is kept as its own recording and appears as a red 🎤 row just below the section, so you can play it, loop it and put it in the list. Ctrl+Z (⌘+Z on a Mac) throws away your newest take, with Undo for a few seconds; while recording it cancels the take. The song file is never changed">● Record myself</button>
+          <label class="check" title="Four clicks before the section starts, at the section's tempo (from its Draft notes, or 100 BPM) and the current speed"><input type="checkbox" id="recCount" checked> Count-in</label>
+          <label class="check" title="Play the original section quietly while you record, to play along with (use headphones so it doesn't get into your take)"><input type="checkbox" id="recGuide" checked> Guide</label>
+          <select id="recIn" class="rsel" title="Which input to record. Auto uses whichever side has your signal (e.g. a mic on input 2 of a Scarlett 2i2 arrives on the right). Choose a side if the other one has noise on it"><option value="auto">In: auto</option><option value="L">In 1 (L)</option><option value="R">In 2 (R)</option><option value="mix">Both</option></select>
+        </div>
+        <div class="rec-row">
+          <button type="button" id="tkEarly" class="ib" disabled title="Your take plays 10 ms earlier (hold Shift for 100 ms)">◀</button><b id="tkNudge" class="rval" title="Take timing: how far your take has been moved from where it was recorded (◀ earlier, ▶ later)">–</b><button type="button" id="tkLate" class="ib" disabled title="Your take plays 10 ms later (hold Shift for 100 ms)">▶</button>
+          <button type="button" id="tkAlign" class="btn btn-small" disabled title="Line your take up with the original section automatically, by matching where the notes start">Line up</button>
+          <button type="button" id="tkSave" class="btn btn-small" disabled title="Save .wav: download the selected take as a .wav file (song.section.take1.wav). Keep it next to the song and its .sax.json">Save</button>
+          <button type="button" id="tkLoad" class="btn btn-small" disabled title="Load take: bring back a take you saved before (.wav or .webm). If its name matches a take in the list, it fills that row; otherwise it becomes a new take of the selected section">Load…</button>
+          <input type="file" id="takeFile" accept="audio/*,.wav,.webm" hidden>
+        </div>
+        <p class="rec-msg" id="recMsg" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <div class="side-foot">
+      <button type="button" id="helpBtn" class="btn btn-small btn-teal" title="How to use Transcribe Studio: a short instruction sheet, the shortcut keys and the quick tour">? Help</button>
+      <button type="button" id="keysBtn" class="btn btn-small" title="Show the keyboard shortcuts (?)">⌨ Keys</button>
+      <label class="check hints-tog" title="Hints: when ticked, hovering over any button or control shows what it does straight away, in a bubble"><input type="checkbox" id="hintsOn"> Hints</label>
+      <span class="credit">Original audio is never altered</span>
+    </div>
+  </aside>
+
+  <main class="sleeve-slot">
+    <div class="sleeve" id="sleeve">
+      <header class="strip">
+        <span class="cat">NS–7102</span><span class="stereo">STEREO</span>
+        <span class="file-info" id="fileInfo" title="The song that's loaded: file name, length and sample rate">No song loaded</span>
+        <span class="label"><b>NIGHTSIDE</b><i>Jazz Learning Records</i></span>
+      </header>
+
+      <div class="hero" id="hero" title="Drop an MP3 or WAV here to open it">
+        <div class="ttl"><span class="t1">TRANSCRIBE</span><span class="t2">studio!</span></div>
+        <div class="hero-hint" id="heroHint">Open or drop an MP3 / WAV to start</div>
+      </div>
+
+      <div class="ribbon" role="group" aria-label="Transport">
+        <button type="button" id="homeBtn" class="tbtn" disabled title="Back to the start (or to the loop start when looping) (Home)">⏮</button>
+        <button type="button" id="playBtn" class="tbtn tplay" disabled title="Play or pause (Space)">▶</button>
+        <span class="time" title="Playhead position / length of the song (minutes:seconds.tenths)"><b id="timeNow">0:00.0</b> / <span id="timeDur">0:00.0</span></span>
+        <span class="mode" id="playMode" title="What is playing now">Stopped</span>
+        <span class="note-now" title="The note sounding at the playhead (worked out from the audio; best on a single line such as a sax solo)"><span class="nn-k">Note</span><b id="noteNow">–</b></span>
+        <span class="prep" id="prep" aria-live="polite"></span>
+      </div>
+
+      <div class="controls">
+        <div class="row" id="speedRow">
+          <span class="lbl" title="Playback speed. The pitch stays the same however slow you go">Speed</span>
+          <input type="range" id="speed" min="25" max="150" step="1" value="100" title="Playback speed, 25% to 150%, without changing the pitch (↑ / ↓ change it by 5%)">
+          <b class="val" id="speedVal">100%</b>
+          <span class="presets">
+            <button type="button" class="chip" data-speed="50" title="Half speed">50%</button><button type="button" class="chip" data-speed="70" title="70% speed">70%</button><button type="button" class="chip" data-speed="85" title="85% speed">85%</button><button type="button" class="chip" data-speed="100" title="Normal speed">100%</button>
+          </span>
+          <span class="sep"></span>
+          <span class="lbl" title="Shift the pitch without changing the speed, e.g. to match your horn or a record that isn't at A = 440">Pitch</span>
+          <input type="number" id="semi" class="num" min="-12" max="12" step="1" value="0" title="Pitch shift in semitones (−12 to +12)"><span class="unit">semitones</span>
+          <input type="number" id="cents" class="num" min="-50" max="50" step="1" value="0" title="Fine pitch shift in cents (hundredths of a semitone, −50 to +50), e.g. for a record that's slightly sharp or flat"><span class="unit">cents</span>
+          <button type="button" id="pitchReset" class="chip" title="Back to the original pitch">Reset</button>
+          <span class="sep"></span>
+          <label class="lbl" for="names" title="Name the notes as they sound (concert) or as written for tenor sax (a major 9th higher)">Notes as</label>
+          <select id="names" class="sel" title="Name the notes as they sound (concert) or as written for tenor sax (a major 9th higher)"><option value="concert">Concert</option><option value="tenor">Tenor (written)</option></select>
+        </div>
+        <div class="row" id="loopRow">
+          <span class="lbl" title="Repeat a passage: set where it starts (A) and ends (B), or drag across the waveform. Drag a loop edge to resize, or drag inside the loop to slide it">Loop</span>
+          <label class="check" title="Loop between A and B (L)"><input type="checkbox" id="loopOn" disabled> On</label>
+          <button type="button" id="setA" class="chip" disabled title="Set the loop start (A) at the playhead ([)">[ Set A</button>
+          <span class="edge"><button type="button" class="nudge" data-edge="a" data-d="-1" disabled title="Move A earlier by the Step (Alt+←; hold Shift for a fine 0.01 s)">◀</button><b id="aVal" title="Loop start (A)">–</b><button type="button" class="nudge" data-edge="a" data-d="1" disabled title="Move A later by the Step (Alt+→; hold Shift for a fine 0.01 s)">▶</button></span>
+          <button type="button" id="setB" class="chip" disabled title="Set the loop end (B) at the playhead (])">Set B ]</button>
+          <span class="edge"><button type="button" class="nudge" data-edge="b" data-d="-1" disabled title="Move B earlier by the Step (Ctrl+←; hold Shift for a fine 0.01 s)">◀</button><b id="bVal" title="Loop end (B)">–</b><button type="button" class="nudge" data-edge="b" data-d="1" disabled title="Move B later by the Step (Ctrl+→; hold Shift for a fine 0.01 s)">▶</button></span>
+          <select id="loopStep" class="sel sel-step" disabled title="How far ◀ ▶ move A or B"><option value="0.01">0.01 s</option><option value="0.1" selected>0.1 s</option><option value="0.5">0.5 s</option><option value="beat" disabled>1 beat</option><option value="bar" disabled>1 bar</option></select>
+          <button type="button" id="loopUndo" class="chip" disabled title="Undo last loop change (nothing to undo yet)" aria-label="Undo last loop change">↶</button>
+          <label class="lbl" for="gap" title="A short silence before each repeat, to breathe or get ready">Gap</label>
+          <select id="gap" class="sel" title="A short silence before each repeat (loops and playlist repeats)"><option value="0">None</option><option value="0.5">0.5 s</option><option value="1">1 s</option><option value="2">2 s</option><option value="4">4 s</option></select>
+          <button type="button" id="loopClear" class="chip" disabled title="Remove the loop">Clear</button>
+          <button type="button" id="loopToSec" class="chip" disabled title="Keep the current A–B loop as a new section in the list on the left">Make section</button>
+        </div>
+        <div class="row icu-toggle" id="icuToggleRow">
+          <label class="check" title="Practise ticked sections from the list, always from the start, clicking the speed up as you go. The sections should sit end to end (they are joined if there is a gap). Set the pitch before you tick this. Leave it unticked for ordinary looping."><input type="checkbox" id="icuOn" disabled> Use interleaved click-up (ICU)</label>
+          <span class="hint" id="icuNeed" hidden>Make sections in the list (from a loop, or press M) and tick them for ICU.</span>
+          <label class="check" id="loopSnapLab" title="When you make or resize a loop, its start clicks onto the end of the previous section, and its end onto the start of the next one, if you are close. Hold Alt to place it freely. While interleaved click-up is on, this stays on so sections sit end to end."><input type="checkbox" id="loopSnap" checked> Snap to neighbours</label>
+          <label class="check" id="softStartLab" title="A very short fade at the start and end of each section or loop, so the join does not click. The recording itself is not changed — only the playback level. Leave it ticked unless you want a hard start."><input type="checkbox" id="softStart" checked> Soft start</label>
+        </div>
+        <div id="icuPanel" class="icu-panel" hidden>
+          <div class="row icu-row">
+            <span class="lbl" title="The sections with ICU ticked in the list on the left, from top to bottom, are the chunks for this routine. They should sit end to end in the song.">Sections</span>
+            <span class="hint" id="icuWhich">Tick two or more sections in the list.</span>
+            <span id="icuSplitLegacy" hidden>
+            <input type="number" id="icuN" class="num" min="2" max="12" step="1" value="4" title="Kept for older saved files" tabindex="-1">
+            <button type="button" id="icuEven" class="chip" tabindex="-1">Split even</button>
+            <button type="button" id="icuTap" class="chip" tabindex="-1">Split at playhead</button>
+            <button type="button" id="icuClear" class="chip" tabindex="-1">Clear splits</button>
+            </span>
+            <span id="icuDirWrap" hidden>
+            <label class="lbl" for="icuDir" title="Direction is always forwards during interleaved click-up.">Direction</label>
+            <select id="icuDir" class="sel" title="Always forwards: start with the first ticked section, then add later ones.">
+              <option value="fwd" selected>Forwards</option>
+              <option value="back">Backwards</option>
+            </select>
+            </span>
+            <span class="lbl" title="The practice starts at this speed, then clicks up by the step until it reaches the target. Speed is the same as the Transcribe speed control (pitch stays the same).">Speed</span>
+            <span class="unit">from</span>
+            <input type="number" id="icuStart" class="num" min="25" max="150" step="1" value="50" title="Starting speed, as a percent of the original (25–150)">
+            <span class="unit">% by</span>
+            <input type="number" id="icuStep" class="num" min="1" max="25" step="1" value="5" title="How much to click the speed up each step, in percent">
+            <span class="unit">% to</span>
+            <input type="number" id="icuTarget" class="num" min="25" max="150" step="1" value="100" title="Target speed, as a percent of the original (25–150)">
+            <span class="unit">%</span>
+            <label class="lbl" for="icuReps" title="How many times to play each step before moving on">Times</label>
+            <input type="number" id="icuReps" class="num" min="1" max="8" step="1" value="1" title="Times to play each step (1 to 8)">
+            <label class="lbl" for="icuGap" title="A silence after each step so you can play the same thing back">Your turn</label>
+            <select id="icuGap" class="sel" title="A silence after each step so you can play the passage back. None means the next step starts at once.">
+              <option value="0">None</option>
+              <option value="0.5">0.5 s</option>
+              <option value="1">1 s</option>
+              <option value="2">2 s</option>
+              <option value="4">4 s</option>
+            </select>
+            <button type="button" id="icuPrev" class="chip" disabled title="Go back one step">◀ Back</button>
+            <button type="button" id="icuRepeat" class="chip" disabled title="Play this step again">Repeat</button>
+            <button type="button" id="icuGo" class="chip chip-red" title="Start the click-up from the first step. While it is running, this pauses. Resume continues the current step.">▶ Start</button>
+            <button type="button" id="icuNext" class="chip" disabled title="Go on to the next row of the chart">Next ▶</button>
+          </div>
+          <div id="icuProgress" class="icu-progress">
+            <div class="icu-prog-head">
+              <b id="icuNowPct" class="icu-now" title="The speed of the current step">—</b>
+              <div class="icu-prog-meta">
+                <span id="icuStepLabel" class="icu-step-lab">Press Start to begin</span>
+                <span id="icuChips" class="icu-chips" aria-label="Sections in this routine"></span>
+              </div>
+              <label class="lbl" for="icuAdvance" title="Automatic: the routine moves on by itself, speed by speed. When I’m ready: this speed keeps repeating until you press Next tempo or Next step. When you are first learning the method, When I’m ready is the better choice.">Advance</label>
+              <select id="icuAdvance" class="sel" title="Automatic: the routine moves on by itself, speed by speed. When I’m ready: this speed keeps repeating until you press Next tempo or Next step. When you are first learning the method, When I’m ready is the better choice.">
+                <option value="ready" selected>When I’m ready</option>
+                <option value="auto">Automatic</option>
+              </select>
+              <button type="button" id="icuNextTempo" class="chip" disabled title="Go on to the next row of the chart (the next pass, at the next speed). When Advance is “When I’m ready”, the current row keeps repeating until you press this or Next.">Next tempo</button>
+              <span id="icuStatus" class="icu-status hint"></span>
+            </div>
+            <div id="icuLadder" class="icu-ladder" role="list" aria-label="Speed steps in the routine"></div>
+          </div>
+          <div id="icuGrid" class="icu-grid" hidden role="list" aria-label="The click-up routine. Each column is a cycle; each row is a speed from your from/by/to settings. Colours match the sections on the waveform. Click a row, or a chain of blocks, to jump there."></div>
+        </div>
+      </div>
+
+      <div class="waves">
+        <canvas id="ov" class="ov" title="The whole song: click or drag to move the playhead. The box shows the part in the zoomed view below. When a loop is on: drag a loop edge to resize, or drag inside the loop to slide it"></canvas>
+        <div class="zoom-row">
+          <span class="lbl" title="Zoom the detailed view (Z / X, or the mouse wheel over it)">Zoom</span>
+          <button type="button" class="chip" id="zoomOut" title="Show more of the song (Z)">−</button>
+          <input type="range" id="zoom" min="0" max="1000" value="0" title="How much of the song the detailed view shows">
+          <button type="button" class="chip" id="zoomIn" title="Zoom in for more detail (X)">+</button>
+          <button type="button" class="chip" id="zoomLoop" title="Fit the loop (or the whole song) in the view">Fit loop</button>
+          <button type="button" class="chip chip-red" id="draftBtn" disabled title="Draft notes (N): write a rough stave of the A–B loop (or the section under the playhead) from a solo sax recording. A rough draft to check by ear, not a finished transcription">♪ Draft notes</button>
+          <label class="check" title="Keep the playhead in view while it plays"><input type="checkbox" id="follow" checked> Follow playhead</label>
+          <span class="hint">Click to move the playhead · drag to set a loop · drag a loop edge to resize · drag inside the loop to slide it</span>
+        </div>
+        <section class="draft" id="draft" hidden aria-labelledby="dnTitle">
+          <div class="dn-head">
+            <h2 id="dnTitle">Draft notes</h2>
+            <span class="dn-warn" title="Worked out automatically from the recording: pitches are usually right on a clear solo line, rhythms and octaves less so. Always check by ear">Rough draft — check by ear</span>
+            <span class="dn-status" id="dnStatus"></span>
+            <button type="button" class="dn-close" id="dnClose" title="Close the draft (Esc)" aria-label="Close">×</button>
+          </div>
+          <div class="dn-ctl">
+            <label class="lbl" for="dnBpm" title="Tempo used to line the notes up with the beat. It starts as the tempo heard in the passage; type your own or tap it if the rhythm looks wrong (twice or half as fast is a common mix-up)">BPM</label>
+            <input type="number" id="dnBpm" class="num" min="40" max="300" step="1" title="Tempo of the original recording in beats (crotchets) per minute. It's always the real tempo, whatever the Speed setting">
+            <button type="button" class="chip" id="dnTap" title="Tap this in time with the beat (4 or more taps) to set the tempo">Tap</button>
+            <button type="button" class="chip" id="dnHalf" title="Halve the tempo (if the draft looks twice as busy as the music) and re-run">½×</button>
+            <button type="button" class="chip" id="dnDouble" title="Double the tempo (if the draft looks twice as slow as the music) and re-run">2×</button>
+            <button type="button" class="chip" id="dnAuto" title="Go back to the tempo detected from the recording">Detect</button>
+            <label class="lbl" for="dnQ" title="The shortest note value the rhythm is rounded to">Quantise</label>
+            <select id="dnQ" class="sel" title="Round the rhythm to quavers (8ths), triplet quavers, or semiquavers (16ths). Auto uses 16ths only where the notes clearly need them"><option value="auto" selected>Auto (8ths + 16ths)</option><option value="2">8ths</option><option value="3">Triplet 8ths</option><option value="4">16ths</option></select>
+            <label class="lbl" for="dnMin" title="Shorter sounds than this are treated as blips (ghost notes, key noise) and left out">Min note</label>
+            <select id="dnMin" class="sel" title="Leave out sounds shorter than this. Auto: 70 ms, less at fast tempos so quick 16ths are kept (scoops into a note are joined to it first)"><option value="auto" selected>Auto</option><option value="0.04">40 ms</option><option value="0.07">70 ms</option><option value="0.1">100 ms</option><option value="0.15">150 ms</option></select>
+            <label class="lbl" for="dnKey" title="The key of the music as it sounds (concert). When the draft is written for tenor it is shown a tone up, e.g. concert E♭ is written in F">Key</label>
+            <select id="dnKey" class="sel" title="Concert key for the key signature (shown a tone up when written for tenor sax). None: no signature, but sharps or flats are still chosen to fit the key the notes suggest. Guess: draw the signature of that key"><option value="">None</option><option value="auto">Guess</option><option value="C">C / Am</option><option value="G">G / Em</option><option value="D">D / Bm</option><option value="A">A / F♯m</option><option value="E">E / C♯m</option><option value="B">B / G♯m</option><option value="F">F / Dm</option><option value="Bb">B♭ / Gm</option><option value="Eb">E♭ / Cm</option><option value="Ab">A♭ / Fm</option><option value="Db">D♭ / B♭m</option></select>
+          </div>
+          <div class="dn-ctl dn-ctl2">
+            <label class="lbl" for="dnShow" title="Which pitch the stave shows">Show</label>
+            <select id="dnShow" class="sel" title="Tenor written: what a tenor player reads (a major 9th above how it sounds), sitting in the treble stave. Concert: how it actually sounds, either in treble clef with a small 8 under it (sounds an octave lower than written) or in bass clef"><option value="tenor">Tenor B♭ (written)</option><option value="c8vb">Concert, treble 8vb</option><option value="cbass">Concert, bass clef</option></select>
+            <button type="button" class="chip chip-red" id="dnPlay" title="Play the drafted notes themselves (not the recording) with a sax-like synth, at the BPM above and at real sounding pitch, lighting each note as it plays. Compare it with the recording to spot wrong notes">▶ Play notes</button>
+            <select id="dnPlayMode" class="sel" title="As heard: plays each note exactly when it started and stopped in the recording (follows the player's phrasing and rubato). In time: plays the rhythm as drawn, on the beat"><option value="heard" selected>As heard</option><option value="grid">In time</option></select>
+            <button type="button" class="chip" id="dnStop" title="Stop playing the drafted notes" disabled>■ Stop</button>
+            <span class="dn-pinfo" id="dnPlayInfo" title="How fast Play notes plays: it follows the Speed setting, like the recording"></span>
+            <span class="lbl" title="If beat 1 is in the wrong place, move all the bar lines a beat earlier or later">Bar</span><button type="button" class="chip" id="dnBarL" title="Move the bar lines a beat earlier (re-runs the draft)">◀</button><button type="button" class="chip" id="dnBarR" title="Move the bar lines a beat later (re-runs the draft)">▶</button>
+            <span class="dn-pitch" id="dnPitch"></span>
+            <button type="button" class="chip" id="dnRun" title="Work it out again with these settings (and the current loop)">Re-run</button>
+            <button type="button" class="chip" id="dnCopy" title="Copy the notes as text (note names and lengths, bar by bar) to paste elsewhere">Copy as text</button>
+          </div>
+          <div class="dn-stave" id="dnStave" title="Click a note to move the playhead there; while it plays, the note sounding is lit"></div>
+        </section>
+        <div class="lanes">
+          <div class="lane-row song-lane">
+            <div class="lane-side"><button type="button" id="muteSong" class="mute" aria-pressed="false" title="The record (song) is on: click to mute it — mute it to hear only your take when playing both">M</button><span class="lane-tag" title="The record: the song you're transcribing">SONG</span></div>
+            <canvas id="dv" class="dv" title="Zoomed view: click to move the playhead, drag to set a loop, drag a loop edge to resize, drag inside the loop to slide it, drag a marker flag to move it, mouse wheel to zoom"></canvas>
+          </div>
+          <div class="lane-row take-lane" id="lane" data-state="hint">
+            <div class="lane-side"><button type="button" id="muteTake" class="mute" aria-pressed="false" hidden title="Your take is on: click to mute it — mute it to hear only the record when playing both">M</button><button type="button" id="bothBtn" class="both" aria-pressed="false" hidden title="Play both: the record and your take together, lined up, at the current speed (whatever plays — the section loop, its take's row, or the list — the other one plays with it). Use the M buttons to hear only one">Both</button></div>
+            <canvas id="tv" class="tv"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<input type="file" id="audioFile" accept="audio/*,.mp3,.wav" hidden>
+<input type="file" id="sideFile" accept=".json,application/json" hidden>
+<div class="drop-veil" id="dropVeil" hidden><span>Drop an MP3 / WAV (or a .sax.json choices file)</span></div>
+
+<dialog id="keysHelp" class="lp-help" aria-labelledby="khTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <h2 id="khTitle">Keyboard shortcuts</h2>
+    <table class="ch-tab">
+      <tr><td>Space</td><td>Play / pause</td></tr>
+      <tr><td>Home</td><td>Back to the start (or the loop start)</td></tr>
+      <tr><td>← / →</td><td>Move the playhead back / on 1 second (Shift: 5 seconds)</td></tr>
+      <tr><td>[ &nbsp; ]</td><td>Set the loop start (A) / end (B) at the playhead</td></tr>
+      <tr><td>L</td><td>Loop on / off</td></tr>
+      <tr><td>Alt + ← / →</td><td>Move the loop start (A) earlier / later by the Step (add Shift for a fine 0.01 s)</td></tr>
+      <tr><td>Ctrl + ← / →</td><td>Move the loop end (B) earlier / later by the Step (add Shift for a fine 0.01 s)</td></tr>
+      <tr><td>↶ button</td><td>Undo last loop change (up to 20 steps, drags too). Ctrl + Z stays “throw away newest take”</td></tr>
+      <tr><td>↑ / ↓</td><td>Speed up / slow down by 5%</td></tr>
+      <tr><td>M</td><td>Mark sections as it plays: first press marks a start, each press after ends a section there and starts the next</td></tr>
+      <tr><td>1 – 9</td><td>Loop section 1 – 9 of the list</td></tr>
+      <tr><td>R</td><td>Record yourself playing the selected section (R again stops)</td></tr>
+      <tr><td>Ctrl + Z (⌘ + Z on a Mac)</td><td>Throw away your newest take (Undo appears for a few seconds); while recording, cancels the take</td></tr>
+      <tr><td>P</td><td>Play the ticked sections (the list)</td></tr>
+      <tr><td>Z / X</td><td>Zoom out / in</td></tr>
+      <tr><td>N</td><td>Draft notes for the loop (rough stave)</td></tr>
+      <tr><td>Ctrl + S</td><td>Save your choices (.sax.json)</td></tr>
+      <tr><td>?</td><td>This help</td></tr>
+    </table>
+    <p class="ch-foot">Shortcuts don't fire while you're typing in a box. Press Esc or click outside to close.</p>
+  </div>
+</dialog>
+<dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
+  <div class="ch-card">
+    <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
+    <h2 id="hsTitle">How to use Transcribe Studio</h2>
+    <p class="hs-tour"><button type="button" id="tourBtn" class="chip chip-red" title="A seven-step walk round the screen">▶ Take the quick tour</button> <span>Tip: tick <b>Hints</b> (bottom left) and hover over anything to see what it does.</span></p>
+    <h3>Getting started</h3>
+    <ul>
+      <li><b>Open audio…</b> (or drop an MP3 / WAV on the window). The file itself is never changed; your choices are kept in this browser and in a small <i>.sax.json</i> file if you press <b>Save choices</b>.</li>
+      <li>In the combined app, time spent playing or recording here is noted in the <b>Log</b> tab (song, sections, minutes, takes).</li>
+      <li>Press <b>Space</b> to play. Set the <b>Speed</b> (slower without changing pitch) and <b>Pitch</b> if needed.</li>
+      <li>The app works opened straight from the file, except the microphone: for <b>Record myself</b>, run <code>python -m http.server 8000</code> in the app folder and open <code>http://localhost:8000</code>.</li>
+    </ul>
+    <h3>Loops</h3>
+    <ul>
+      <li><b>Drag across the waveform</b> to make a loop (or <b>[ Set A</b> / <b>Set B ]</b> at the playhead). Tick <b>On</b> to repeat it.</li>
+      <li><b>Drag a loop edge</b> to resize it, <b>drag inside</b> to slide it. Drag past the side of the view and it scrolls along with you.</li>
+      <li>Missed a bit or need to clip it? Pick a <b>Step</b> (0.01 s to 1 bar) and use <b>◀ ▶</b> beside A and B. 1 beat / 1 bar need the tempo from <b>♪ Draft notes</b>.</li>
+      <li><b>↶</b> undoes the last loop change (up to 20 steps, drags included). A plain click moves the playhead.</li>
+      <li>Tick <b>Snap to neighbours</b> so a new or resized loop clicks onto the previous section's end (and its end onto the next section's start) when you are close. Hold <b>Alt</b> to place it freely.</li>
+      <li>Tick <b>Use interleaved click-up (ICU)</b> to practise ticked sections from the list, clicking the speed up in small steps (Molly Gebrian). Leave it unticked for ordinary looping — the extra routine controls stay hidden.</li>
+    </ul>
+    <h3>Sections &amp; play list</h3>
+    <ul>
+      <li>Keep a loop with <b>+ From loop</b> or <b>Make section</b>, or press <b>M</b> while it plays to mark sections as you go.</li>
+      <li>Click a section to loop it; drag rows (or ↑ ↓) to reorder; tick the ones you want and set ×1–×8 repeats; <b>Play list</b> plays them in order with the chosen gap.</li>
+      <li>When ICU is on, an <b>ICU</b> tick appears on each row: pick the sections to practise (they should sit end to end in the song). The routine always starts from the first ticked section. Drag a section end to move it — the next or previous section stays attached. A click or drag inside the group moves the playhead and does not start a new loop. The routine chart sits with the ICU controls, just under the tick box, and follows Molly Gebrian’s interleaved click-up: each row is one pass at one speed. Even rows are the newest section on its own; odd rows are a chain ending on that section. Each cycle starts again at your start speed and climbs to the target. The tempo is written in the first block of the row. The step you are on is lit up (before you press Start it marks where the routine starts). Click a row to jump there. Advance defaults to <b>When I’m ready</b>: the current row keeps repeating until you press <b>Next tempo</b> or Next (both go to the next row). Soft start puts a very short fade at each section or loop so it does not click. <b>Micro break</b> in the top bar opens a short interlude, counts down, chimes, and lets you resume. Finished sessions are noted in the <b>Log</b> tab.</li>
+    </ul>
+    <h3>Record myself &amp; takes</h3>
+    <ul>
+      <li>Click a section, then <b>● Record myself</b> (or <b>R</b>). It counts in, plays the section quietly as a guide and stops by itself.</li>
+      <li>Each take is a red 🎤 row under its section and shows in the lane under the song. Use <b>Both</b> to hear the record and your take together, <b>M</b> to mute a lane, and <b>Line up</b> / timing arrows to fix the timing.</li>
+      <li><b>Ctrl + Z</b> (⌘ + Z on a Mac) throws away your newest take, with Undo for a few seconds; while recording it cancels the take. <b>Save</b> keeps a .wav copy.</li>
+    </ul>
+    <h3>Draft notes</h3>
+    <ul>
+      <li><b>♪ Draft notes</b> (N) writes a rough stave of the loop from a solo sax line: tenor written or concert pitch. Check by ear; fix the tempo with Tap, ½× or 2× if the rhythm looks wrong. <b>▶ Play notes</b> plays the draft back to compare.</li>
+    </ul>
+    <h3>Shortcut keys</h3>
+    <div id="hsKeys"></div>
+    <p class="ch-foot">Press Esc or click outside to close. Shortcuts don't fire while you're typing in a box.</p>
+  </div>
+</dialog>
+<div class="tour-offer" id="tourOffer" hidden role="dialog" aria-label="Quick tour">
+  <b>New here?</b> A seven-step tour shows where everything is.
+  <button type="button" id="tourStart" class="chip chip-red">Take the tour</button>
+  <button type="button" id="tourNo" class="chip" title="Hide this; the tour is always in ? Help">No thanks</button>
+</div>
+<div class="tour" id="tour" hidden>
+  <div class="tour-hole" id="tourHole"></div>
+  <div class="tour-card" id="tourCard" role="dialog" aria-live="polite">
+    <div class="tour-step" id="tourStep"></div>
+    <h3 id="tourTitle"></h3>
+    <p id="tourText"></p>
+    <div class="tour-btns"><button type="button" id="tourBack" class="chip">◀ Back</button><button type="button" id="tourNext" class="chip chip-red">Next ▶</button><button type="button" id="tourClose" class="chip" title="End the tour (Esc)">Close</button></div>
+  </div>
+</div>
+<div class="hint-bubble" id="hintBubble" hidden></div>
+<script src="lib/vexflow.js"></script>
+<script src="stretch.js"></script>
+<script src="app.js"></script>
+<script src="draft.js"></script>
+<script src="takes.js"></script>
+<script src="icu-plan.js"></script>
+<script src="icu.js"></script>
+<script>window.__helpOfferKey = 'sax-studio:tour-offered';</script>
+<script src="help.js"></script>
+<script src="bridge.js"></script>
+</body>
+</html>
