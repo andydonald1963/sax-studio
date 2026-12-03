@@ -2372,7 +2372,7 @@ body[data-mode="prog"] .lp-sleeve.cover59 .c-stave #stave svg {
 }
 /* free height for two readable lines of music at 1366×768, without page scroll */
 /* Shorter photo band, with the title scaled so TENOR / SAX / studio! stay fully in view */
-body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-hero { height: 16.2cqw; padding: .55cqw 1.9cqw .45cqw; }
+body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-hero { height: 19.2cqw; padding: .55cqw 1.9cqw .45cqw; }
 body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-word span { font-size: 7.2cqw; line-height: .82; }
 body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-word .c-sax { margin-top: -.12cqw; }
 body.sleeve-a3[data-mode="prog"] .lp-sleeve.cover59 .c-studio { left: 8.9cqw; top: 8.35cqw; font-size: 5.35cqw; }
@@ -2396,7 +2396,7 @@ body.chord-win .lp-sleeve.cover59 .c-stave #stave svg {
   display: block; overflow: hidden;
 }
 body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-hero,
-body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-hero { height: 16.2cqw; padding: .55cqw 1.9cqw .45cqw; }
+body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-hero { height: 19.2cqw; padding: .55cqw 1.9cqw .45cqw; }
 body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-word span,
 body.sleeve-a3.chord-cards .lp-sleeve.cover59 .c-word span { font-size: 7.2cqw; line-height: .82; }
 body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-word .c-sax,
@@ -3144,3 +3144,125 @@ body.sleeve-a3 .cover59 .kw-ring > svg {
 .kc-help .kc-mini { width: 100%; min-width: 140px; height: 42px; overflow: hidden; }
 .kc-help .kc-why p { margin: .12rem 0; }
 .kc-help .kc-lead, .kc-help .kc-note { margin: .1rem 0 .25rem; }
+
+
+/* ===== v16: the wheel lives in its own column, spanning the header + photo band.
+   Nightside/Sound stay in the header to the left, so they cannot cover the circle.
+   The dark tuner bar no longer pulls up over the bottom of the wheel. */
+body.sleeve-a3 .lp-sleeve.cover59 .c-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--wheel-col, 12.5rem);
+  grid-template-rows: auto auto auto;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: start;
+  --wheel-col: 12.5rem;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-top {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding-right: .7rem;
+  align-self: start;
+  overflow: visible;
+  flex-wrap: nowrap;
+  container-type: inline-size;
+  box-sizing: border-box;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-top .c-status {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-top .status,
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-top .audio-state {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-top .nightside-box {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-right: 0;
+}
+@container (max-width: 720px) {
+  .nightside-box { padding: .12rem .4rem .12rem !important; }
+  .nightside-name { font-size: .7rem !important; letter-spacing: .1em !important; }
+  .nightside-prod { font-size: .5rem !important; margin-top: .08rem !important; }
+  .stereo-wide { letter-spacing: .22em !important; font-size: .92rem !important; }
+}
+
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-hero {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: start;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-wheel {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  z-index: 4;
+  box-sizing: border-box;
+  width: var(--wheel-col, 12.5rem);
+  min-width: 0;
+  margin: 0 !important;
+  padding: 8px 8px 6px;
+  flex: none !important;
+  align-self: stretch;
+  /* height: 0 + min-height 100% = fill the header+hero rows without setting them */
+  height: 0;
+  min-height: 100%;
+  overflow: visible !important;
+  background: #08110f;
+  display: flex !important;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-tuner {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin-top: 0 !important;
+  z-index: 5;
+  position: relative;
+}
+/* Do not let the tuner ride up over the wheel in Scales (or any view). */
+body.sleeve-a3 .lp-sleeve.cover59 .c-tuner {
+  margin-top: 0 !important;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-wheel .key-wheel {
+  height: 100%;
+  max-height: 100%;
+  width: auto;
+  min-height: 0;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-wheel .kw-ring {
+  flex: 0 0 auto !important;
+  aspect-ratio: 1 / 1;
+  /* snap() sets the pixel size; these are fallbacks only */
+  width: auto !important;
+  height: auto !important;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+}
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-wheel .kw-foot,
+body.sleeve-a3 .lp-sleeve.cover59 .c-head > .c-wheel .kw-playcap {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 1;
+  margin: 0;
+}
+/* Long tones: collapse the empty wheel column */
+body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head {
+  grid-template-columns: minmax(0, 1fr);
+}
+body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-hero,
+body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-top,
+body.sleeve-a3[data-mode="longtones"] .lp-sleeve.cover59 .c-head > .c-tuner {
+  grid-column: 1;
+}
