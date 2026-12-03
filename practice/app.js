@@ -800,13 +800,22 @@
     refs.forEach((r) => staveNoteEls.push({ el: r.note.getSVGElement(), seqIndex: r.seqIndex, rep: r.rep, midi: r.midi, line }));
   }
   function markStave() {
-    staveNoteEls.forEach(({ el, seqIndex, rep, midi }) => {
-      if (!el) return;
-      let on;
-      if (state.playKey !== null && seqIndex !== null) on = `${seqIndex}:${rep}` === state.playKey;
-      else on = state.sounding !== null && midi === state.sounding;
-      el.classList.toggle('playing', on);
+    // exactly one red note: the event being played (by note index), never every copy of that pitch
+    staveNoteEls.forEach((n) => {
+      if (!n.el) {
+        if (n.lazy && n.lazy.getSVGElement) n.el = n.lazy.getSVGElement();
+        else if (n.block && n.block.getSVGElement) n.el = n.block.getSVGElement();
+      }
     });
+    const svg = $('stave') && $('stave').querySelector('svg');
+    if (svg) svg.querySelectorAll('.vf-stavenote.playing').forEach((el) => el.classList.remove('playing'));
+    let lit = null;
+    if (state.playKey !== null) {
+      lit = staveNoteEls.find((n) => n.el && n.seqIndex != null && `${n.seqIndex}:${n.rep || 0}` === state.playKey);
+    } else if (state.sounding !== null) {
+      lit = staveNoteEls.find((n) => n.el && n.midi === state.sounding);
+    }
+    if (lit && lit.el) lit.el.classList.add('playing');
   }
 
   // ---------- loop region ----------
@@ -2984,7 +2993,7 @@
     const all = chordPlayTarget === 'all' || chordPlayTarget == null;
     const pick = all ? chordItems.filter((it) => it.on) : [chordItems[chordPlayTarget]].filter(Boolean);
     const bars = [], events = [];
-    let t = 0, barN = 0, id = 0;
+    let t = 0, barN = 0;
     pick.forEach((it) => {
       const reps = all ? Math.max(1, it.reps || 1) : 1;
       for (let r = 0; r < reps; r++) {
@@ -2997,7 +3006,6 @@
         });
         (it.events || []).forEach((e) => {
           const ev = { ...e, beat: e.beat + t, bar: e.bar + barN, cardI: it.i };
-          if (ev.kind === 'sax') ev.id = id++;
           events.push(ev);
         });
         t += it.len;
@@ -3201,7 +3209,7 @@
         const svg = $('stave') && $('stave').querySelector('svg');
         if (svg) svg.querySelectorAll('.bar-box').forEach((r) => {
           const card = r.dataset.card != null && r.dataset.card !== '' ? +r.dataset.card : +r.dataset.bar;
-          r.classList.toggle('sel', card === i);
+          r.classList.toggle('sel', !isPlaying() && card === i);
         });
         updateStaveTitle();
         updateProgExplain();
@@ -3694,7 +3702,7 @@
     barBoxes.forEach((b, i) => {
       const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
       const card = sc.bars[i] && sc.bars[i].cardI != null ? sc.bars[i].cardI : i;
-      const onSel = state.mode === 'chords' && !state.drill && state.chordPlay !== 'matrix' && card === chordSel;
+      const onSel = state.mode === 'chords' && !state.drill && state.chordPlay !== 'matrix' && card === chordSel && !isPlaying();
       const attrs = { x: b.x, y: b.y, width: b.w, height: b.h, rx: 6, class: 'bar-box' + (onSel ? ' sel' : ''), 'data-bar': i, 'data-card': card };
       Object.entries(attrs).forEach(([k2, v]) => r.setAttribute(k2, v));
       svg.insertBefore(r, svg.firstChild);
@@ -3809,7 +3817,8 @@
       r.classList.toggle('on', +r.dataset.bar === i);
       if (state.mode === 'chords' && !state.drill && state.chordPlay !== 'matrix') {
         const card = r.dataset.card != null && r.dataset.card !== '' ? +r.dataset.card : +r.dataset.bar;
-        r.classList.toggle('sel', card === chordSel);
+        // while playing, only the sounding bar is tinted; when stopped, only the selected row
+        r.classList.toggle('sel', !isPlaying() && card === chordSel);
       }
     });
     revealProgBar(i);
@@ -3851,8 +3860,13 @@
         Tone.getDraw().schedule(() => {
           flashBeat(bi === 0, bi + 1);
           if (sc.cardPlay) {
-            markChordPlaying(bar && bar.cardI != null ? bar.cardI : -1, g ? g.gi : undefined);
-            markBar(bar && bar.cardBar != null ? bar.cardBar : -1, g ? g.gi : undefined);
+            const cardI = bar && bar.cardI != null ? bar.cardI : -1;
+            markChordPlaying(cardI, g ? g.gi : undefined);
+            // inversions: all cards share one stave, so tint by card index; matrix: the open card's own bars
+            const barI = (state.chordPlay === 'matrix')
+              ? (bar && bar.cardBar != null ? bar.cardBar : -1)
+              : cardI;
+            markBar(barI, g ? g.gi : undefined);
             titleMark = mk || null; updateProgExplain();
             return;
           }
@@ -3867,13 +3881,13 @@
         const t = time + (ev.beat - p) * spb;
         out({ ...ev, t, dur: ev.dur * spb, beat: e + (ev.beat - p) });
         if (draw && ev.kind === 'sax') Tone.getDraw().schedule(() => {
-          state.current = ev.midi; state.sounding = ev.midi; state.playKey = sc.cardPlay ? null : (sc.bars[ev.bar] && sc.bars[ev.bar].blockKey && !sc.bars[ev.bar].arp ? sc.bars[ev.bar].blockKey + ':0' : `${ev.id}:0`); state.curHint = undefined;
+          state.current = ev.midi; state.sounding = ev.midi; state.playKey = (ev.id != null) ? `${ev.id}:0` : (sc.bars[ev.bar] && sc.bars[ev.bar].blockKey && !sc.bars[ev.bar].arp ? sc.bars[ev.bar].blockKey + ':0' : null); state.curHint = undefined;
           highlight(); updateText(); markStave();
           if (state.mode === 'chords') document.dispatchEvent(new CustomEvent('sax:note', { detail: dialNote(ev.midi, dialChord) }));
         }, t);
         if (draw && ev.kind === 'piano' && state.mode === 'chords') { const pcs = [...new Set(ev.notes.map((m) => mod(m - TRANSPOSE, 12)))], lb = dialChord ? chordDialInfo(dialChord).label : ''; Tone.getDraw().schedule(() => document.dispatchEvent(new CustomEvent('sax:block', { detail: { pcs, label: lb } })), t); }
         if (draw && ev.kind === 'piano' && sc.pages && sc.bars[ev.bar] && sc.bars[ev.bar].arp) Tone.getDraw().schedule(() => { state.playKey = sc.bars[ev.bar].blockKey + ':0'; state.sounding = null; markStave(); }, t);
-        if (draw && ev.kind === 'piano' && state.mode === 'chords' && !sc.pages) Tone.getDraw().schedule(() => { state.playKey = 'block:0'; markStave(); }, t);
+        if (draw && ev.kind === 'piano' && state.mode === 'chords' && !sc.pages && !sc.cardPlay) Tone.getDraw().schedule(() => { state.playKey = 'block:0'; markStave(); }, t);
       });
     }, '4n');
     return lp;
