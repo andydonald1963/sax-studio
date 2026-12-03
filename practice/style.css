@@ -2311,7 +2311,7 @@ body.sleeve-a3 .lp-sleeve.cover59 .c-stave .stave-caption,
 body.sleeve-a3 .lp-sleeve.cover59 .keys-head h2 .small { font-family: 'News Cycle', var(--narrow); font-weight: 400; }
 .cover59 .kw-playcap, .cover59 .kw-foot-k { font-family: 'News Cycle', var(--narrow); font-weight: 700; }
 /* ===== v10: Start on root, Play through keys, upright "studio!" ===== */
-.cover59 .thru-ctl { display: inline-flex; align-items: center; gap: .25rem; white-space: nowrap; }
+.cover59 .thru-ctl { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .25rem .35rem; white-space: nowrap; }
 .cover59 .thru-ctl[hidden] { display: none; }
 .cover59 .thru-k { font: 700 .62rem/1 'News Cycle', var(--narrow); letter-spacing: .08em; text-transform: uppercase; }
 .cover59 .thru-l { font: 400 .68rem/1 'News Cycle', var(--narrow); text-transform: none !important; letter-spacing: 0 !important; }
@@ -2328,7 +2328,7 @@ body.sleeve-a3 .lp-sleeve.cover59 .c-studio {
   left: 19.6cqw; top: 15.2cqw; font-size: 9.6cqw;
   color: #D63B2E; text-shadow: 0 2px 6px rgba(0,0,0,.5);
 }
-.cover59 .thru-more { display: none; align-items: center; gap: .3rem; margin-left: .35rem; }
+.cover59 .thru-more { display: none; align-items: center; flex-wrap: wrap; gap: .3rem; margin-left: .15rem; }
 .cover59 .thru-ctl.thru-on .thru-more { display: inline-flex; }
 body.sleeve-a3 .lp-sleeve.cover59 .next-key {
   position: absolute; top: 18%; left: 50%; transform: translateX(-50%); z-index: 6; white-space: nowrap;

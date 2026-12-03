@@ -123,7 +123,7 @@
     minorForm: 'natural', dimForm: 'hw', pattern: 'straight', upDown: true, tempo: 100,
     chromSpell: 'auto', drumStyle: 'swing',
     rhythm: 'auto', swing: 66, accents: false, direction: 'fwd', metroOn: false, twoFour: false, clickVol: -8, playKey: null,
-    loopA: null, loopB: null, loopMode: 'off', finishRoot: true, startRoot: false, thruKeys: 1, thruRandom: false, thruPause: 0, thruDir: 'sharps', drill: '', drillStart4: false, drillSmooth: false, drillThru: 'one', drillPiano: true, drillPage: 0, finishing: false, arm: null, countIn: 4,
+    loopA: null, loopB: null, loopMode: 'off', finishRoot: true, startRoot: false, thruKeys: 1, thruRandom: false, thruPause: 1, thruHoldLast: true, thruDir: 'sharps', drill: '', drillStart4: false, drillSmooth: false, drillThru: 'one', drillPiano: true, drillPage: 0, finishing: false, arm: null, countIn: 4,
     playIndex: null,      // index into the scale sequence being highlighted
   };
   const samplers = {};
@@ -613,7 +613,7 @@
     const offs = cellSlots(R).map((x) => x.off);
     const chromAuto = state.key && state.key.mode === 'chrom' && state.chromSpell === 'auto';
     const evs = []; let k = 0;
-    const mk = (k) => { const c = Math.floor(k / n), j = k % n; return { group: c * span, beat: c * span + Math.floor(offs[j] + 1e-9), j, vf: R.vf[j] }; };
+    const mk = (k) => { const c = Math.floor(k / n), j = k % n; const start = c * span + offs[j]; return { group: c * span, beat: c * span + Math.floor(offs[j] + 1e-9), start, j, vf: R.vf[j] }; };
     seqAll.forEach((midi, seqIndex) => {
       for (let rep = 0; rep < reps; rep++, k++) {
         const e = mk(k);
@@ -624,7 +624,58 @@
       }
     });
     while (k % n) { evs.push({ rest: true, ...mk(k) }); k++; }
-    return { evs, R, rk };
+    return { evs: applyHoldLast(evs), R, rk };
+  }
+  const VF_BEATS = { w: 4, hd: 3, h: 2, qd: 1.5, q: 1, '8d': 0.75, '8': 0.5, '16d': 0.375, '16': 0.25 };
+  const vfBeats = (vf) => VF_BEATS[vf] || 1;
+  const FILL_VF = [['w', 4], ['hd', 3], ['h', 2], ['qd', 1.5], ['q', 1], ['8d', 0.75], ['8', 0.5], ['16', 0.25]];
+  function partsToFill(remain) {
+    const parts = [];
+    let left = remain;
+    for (const [vf, b] of FILL_VF) {
+      while (left >= b - 1e-6) { parts.push({ vf, beats: b }); left -= b; }
+    }
+    return parts.length ? parts : [{ vf: 'q', beats: 1 }];
+  }
+  function shouldHoldLast() {
+    return !!(state.thruHoldLast && state.loopMode !== 'cont' && !loopRange());
+  }
+  // Lengthen the last note of a scale to the barline (a semibreve if it starts on beat 1).
+  // Extra length is written as one or more tied notes so the rhythms and bar lines stay correct.
+  function applyHoldLast(evs) {
+    if (!shouldHoldLast() || !evs.length) return evs;
+    let lastI = -1;
+    for (let i = evs.length - 1; i >= 0; i--) if (!evs[i].rest) { lastI = i; break; }
+    if (lastI < 0) return evs;
+    const last = evs[lastI];
+    const start = last.start != null ? last.start : last.beat;
+    const pos = ((start % 4) + 4) % 4;
+    const remain = 4 - pos;
+    const already = vfBeats(last.vf);
+    if (remain <= already + 1e-6) return evs;
+    const parts = partsToFill(remain);
+    const out = evs.slice(0, lastI);
+    let at = start;
+    parts.forEach((part, i) => {
+      out.push({
+        ...last,
+        vf: part.vf,
+        start: at,
+        beat: Math.floor(at + 1e-9),
+        j: 0,
+        hold: true,
+        tie: parts.length > 1 ? (i === 0 ? 'start' : i === parts.length - 1 ? 'stop' : 'mid') : null,
+        accent: i === 0 ? last.accent : false,
+        grace: i === 0 ? last.grace : null,
+      });
+      at += part.beats;
+    });
+    const barEnd = Math.floor(start / 4) * 4 + 4;
+    for (let k = lastI + 1; k < evs.length; k++) {
+      if (evs[k].rest && evs[k].beat < barEnd - 1e-9) continue;
+      out.push(evs[k]);
+    }
+    return out;
   }
 
   function drawScale(el) {
@@ -636,7 +687,8 @@
     const sigAccs = keySigAccs(dispKey);
     const seq = scaleSequence();
     const { evs, R, rk } = displayEvents(seq.all);
-    const totalBeats = evs.length ? evs[evs.length - 1].beat + 1 : 0;
+    const lastEv = evs.length ? evs[evs.length - 1] : null;
+    const totalBeats = lastEv ? Math.max(lastEv.beat + 1, Math.ceil(((lastEv.start != null ? lastEv.start : lastEv.beat) + vfBeats(lastEv.vf) - 1e-9) / 4) * 4) : 0;
     const bars = Math.max(1, Math.ceil(totalBeats / 4));
     // In the square-sleeve layout the score is scaled to fit the stave window: choose the layout width
     // (and so the number of systems) that makes it as large as possible in the space available.
@@ -696,6 +748,7 @@
         voice.draw(ctx, stave);
         v.beams.forEach((b) => b.setContext(ctx).draw());
         v.tuplets.forEach((t) => t.setContext(ctx).draw());
+        (v.ties || []).forEach((ti) => ti.setContext(ctx).draw());
         collect(v.refs, li);
         if (li === 0 && marking) { ctx.save(); ctx.setFont('EB Garamond, Georgia', 15, 'italic'); ctx.fillText(marking, stave.getNoteStartX(), stave.getYForLine(0) - 22); ctx.restore(); }
       } else {
@@ -719,6 +772,7 @@
         vT.draw(ctx, treble); vB.draw(ctx, bass);
         tN.beams.concat(bN.beams).forEach((b) => b.setContext(ctx).draw());
         tN.tuplets.concat(bN.tuplets).forEach((t) => t.setContext(ctx).draw());
+        (tN.ties || []).concat(bN.ties || []).forEach((ti) => ti.setContext(ctx).draw());
         collect(tN.refs, li); collect(bN.refs, li);
         if (li === 0 && marking) { ctx.save(); ctx.setFont('EB Garamond, Georgia', 15, 'italic'); ctx.fillText(marking, sx, treble.getYForLine(0) - 16); ctx.restore(); }
       }
@@ -743,8 +797,8 @@
       const bar = Math.floor(ev.beat / 4);
       if (lastBar !== null && bar !== lastBar) { tickables.push(new VF.BarNote()); inBar = {}; }
       lastBar = bar;
-      const gk = ev.group ?? ev.beat;
-      const g = groups.get(gk) || { all: [], notes: [], ghosts: 0, rests: 0, runs: [[]] };
+      const gk = ev.hold ? ('hold:' + ev.start) : (ev.group ?? ev.beat);
+      const g = groups.get(gk) || { all: [], notes: [], ghosts: 0, rests: 0, runs: [[]], hold: !!ev.hold };
       groups.set(gk, g);
       let t;
       if (ev.rest) {
@@ -774,16 +828,26 @@
             drawStats.graces++;
           }
           g.notes.push(t);
-          if (/^(q|h|w)/.test(ev.vf)) g.runs.push([]); else g.runs[g.runs.length - 1].push(t);
-          refs.push({ note: t, seqIndex: ev.seqIndex, rep: ev.rep, midi: ev.midi });
+          if (ev.hold || /^(q|h|w)/.test(ev.vf)) g.runs.push([]); else g.runs[g.runs.length - 1].push(t);
+          refs.push({ note: t, seqIndex: ev.seqIndex, rep: ev.rep, midi: ev.midi, tie: ev.tie || null });
         }
       }
       if (ev.rest || (onlyClef && clefOf(ev.midi) !== onlyClef)) g.runs.push([]);
       g.all.push(t);
       tickables.push(t);
     });
+    const ties = [];
+    let tieStart = null;
+    refs.forEach((r) => {
+      if (!r.tie || !r.note) return;
+      if (r.tie === 'start') tieStart = r.note;
+      else if ((r.tie === 'stop' || r.tie === 'mid') && tieStart) {
+        ties.push(new VF.StaveTie({ first_note: tieStart, last_note: r.note, first_indices: [0], last_indices: [0] }));
+        tieStart = r.tie === 'mid' ? r.note : null;
+      }
+    });
     groups.forEach((g) => {
-      if (R.tuplet && g.all.length) {
+      if (R.tuplet && g.all.length && !g.hold) {
         // the tuplet sets the timing for notes and invisible ghosts alike; draw its bracket only when it is all on this staff
         const tp = new VF.Tuplet(g.all, { num_notes: 3, notes_occupied: 2, bracketed: true, ratioed: false });
         if (!g.ghosts && g.all.length === 3) tuplets.push(tp);
@@ -794,7 +858,7 @@
     // accents go on the notehead side, i.e. opposite the stem (stems are final once the beams exist)
     arts.forEach(([n, a]) => a.setPosition(n.getStemDirection() === VF.Stem.UP ? VF.Modifier.Position.BELOW : VF.Modifier.Position.ABOVE));
     drawStats.tuplets += tuplets.length; drawStats.accents += arts.length;
-    return { tickables, refs, beams, tuplets };
+    return { tickables, refs, beams, tuplets, ties };
   }
   function collect(refs, line) {
     refs.forEach((r) => staveNoteEls.push({ el: r.note.getSVGElement(), seqIndex: r.seqIndex, rep: r.rep, midi: r.midi, line }));
@@ -1243,10 +1307,18 @@
   // Random order: each pass through the range is shuffled afresh (segs arrive already shuffled for the first
   // pass), never starting a pass on the key that ended the last one. Pause: whole bars of rest before the next key,
   // counted from the barline after a key ends; the metronome and drums keep going and "Next: …" is shown.
-  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, random = false, pauseBars = 0 }) {
+  function peekable(iter) {
+    let buf, has = false;
+    return {
+      next() { if (has) { has = false; return buf; } return iter(); },
+      peek() { if (!has) { buf = iter(); has = true; } return buf; },
+    };
+  }
+  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, random = false, pauseBars = 0, holdLast = false }) {
     let segI = 0, nextI = null, waitUntil = null;
     if (segs) seq = segs[0].seq;
-    let next = makeIterator(seq, !!segs);
+    let next = peekable(makeIterator(seq, !!segs));
+    const holding = () => !!(holdLast && state.loopMode !== 'cont' && !loopRange());
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
     let rootPc = scale ? rootPcOf(segs ? segs[0].key : state.key) : null;
     const moreSegs = () => segs && (segI < segs.length - 1 || state.loopMode !== 'off');
@@ -1266,7 +1338,7 @@
     };
     const advance = (time) => {
       segI = nextI; nextI = null; waitUntil = null;
-      seq = segs[segI].seq; next = makeIterator(seq, true);
+      seq = segs[segI].seq; next = peekable(makeIterator(seq, true));
       rootPc = rootPcOf(segs[segI].key);
       if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: segs[segI].label }]);
       if (draw) { const sg = segs[segI]; Tone.getDraw().schedule(() => showPlayKey(sg), time); }
@@ -1305,21 +1377,26 @@
       for (let j = 0; j < slots.length; j++) {
         if (Math.floor(slots[j].off + 1e-9) !== cp) continue;
         let idx, rep;
-        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; }
+        let lastOfKey = false;
+        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; lastOfKey = holding() && next.peek() === null; }
         else {
           if (stopAfterRoot) { done = true; break; }
-          idx = next(); rep = 0;
+          idx = next.next(); rep = 0;
           if (idx === null && moreSegs()) {
             // this key is finished: the next one comes in on the barline (straight away if this is one)
             const atBar = e % 4 === 0 && cp === 0 && j === 0;
             finishKey(time, e, atBar);
-            if (atBar && pauseBars === 0) { advance(time); idx = next(); }
+            if (atBar && pauseBars === 0) { advance(time); idx = next.next(); }
             else break;
           }
           if (idx === null) { done = true; break; }
           if ((R.repeat || 1) > 1) pendingRep = { idx, rep: 1 };
+          lastOfKey = holding() && !pendingRep && next.peek() === null;
         }
-        const t = time + (slots[j].off - cp) * spb, d = slots[j].dur * spb;
+        const t = time + (slots[j].off - cp) * spb;
+        const startBeat = e - cp + slots[j].off;
+        const remain = 4 - (((startBeat % 4) + 4) % 4);
+        const d = (lastOfKey && remain > slots[j].dur + 1e-9 ? remain : slots[j].dur) * spb;
         const midi = seq[idx];
         const vel = state.accents ? (isAccent(rk, e, j) ? 1 : 0.55) : 0.8;
         // a grace note is crushed in just before the beat, so the main note still lands exactly on it
@@ -1368,7 +1445,7 @@
     transport.bpm.value = state.tempo;
     state.finishing = false;
     loop = createRun({
-      tr: transport, seq, scale: !!state.key, segs, random: state.thruRandom, pauseBars: segs ? state.thruPause : 0, countIn: state.countIn, draw: true, getTempo: () => state.tempo,
+      tr: transport, seq, scale: !!state.key, segs, random: state.thruRandom, pauseBars: segs ? state.thruPause : 0, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont'), countIn: state.countIn, draw: true, getTempo: () => state.tempo,
       play: (midi, d, t, v) => sampler && sampler.triggerAttackRelease(toneNote(midi), d, t - prerollFor(midi).pre, v),
       clickFn: (t, accent) => clickOn(click, t, accent),
       drum: (time, e, spb) => drumBeat(time, e, spb, liveEmit),
@@ -1591,7 +1668,7 @@
         const c = makeClick(); c.connect(merger, 0, 0);
         clickFn = (t, accent) => clickOn(c, t, accent);
       }
-      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, random, pauseBars: segs ? pause : 0 }).start(0);
+      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, random, pauseBars: segs ? pause : 0, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont') }).start(0);
       tr.start(0.05);
     }, seconds, CH);
     const sax = (await render('sax')).get();
@@ -1732,8 +1809,15 @@
     try { localStorage.setItem('saxStudio.thruDir', state.thruDir); } catch (err) { /* storage blocked */ }
     syncThru({ jump: true });
   });
-  try { state.thruRandom = localStorage.getItem('saxStudio.thruRandom') === '1'; state.thruPause = Math.min(2, Math.max(0, +(localStorage.getItem('saxStudio.thruPause') || 0))); } catch (e) { /* storage blocked */ }
+  try {
+    state.thruRandom = localStorage.getItem('saxStudio.thruRandom') === '1';
+    const savedPause = localStorage.getItem('saxStudio.thruPause');
+    state.thruPause = (savedPause == null || savedPause === '') ? 1 : Math.min(2, Math.max(0, +savedPause));
+    const savedHold = localStorage.getItem('saxStudio.thruHoldLast');
+    state.thruHoldLast = savedHold == null ? true : savedHold === '1';
+  } catch (e) { /* storage blocked */ }
   $('thruRandom').checked = state.thruRandom; $('thruPause').value = String(state.thruPause);
+  if ($('thruHoldLast')) $('thruHoldLast').checked = state.thruHoldLast;
   $('thruRandom').addEventListener('change', (e) => {
     stopPlayback();
     state.thruRandom = e.target.checked;
@@ -1745,6 +1829,14 @@
     state.thruPause = +e.target.value;
     try { localStorage.setItem('saxStudio.thruPause', String(state.thruPause)); } catch (err) { /* storage blocked */ }
   });
+  if ($('thruHoldLast')) {
+    $('thruHoldLast').addEventListener('change', (e) => {
+      stopPlayback();
+      state.thruHoldLast = e.target.checked;
+      try { localStorage.setItem('saxStudio.thruHoldLast', state.thruHoldLast ? '1' : '0'); } catch (err) { /* storage blocked */ }
+      if (state.mode === 'scales') refreshAll();
+    });
+  }
   syncThru();
   window.addEventListener('load', () => setTimeout(syncThru, 0));
   try { state.startRoot = localStorage.getItem('saxStudio.startRoot') === '1'; } catch (e) { /* storage blocked */ }
