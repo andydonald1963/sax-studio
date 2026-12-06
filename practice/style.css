@@ -3510,6 +3510,7 @@ body.sleeve-a3[data-mode="longtones"] .c-wheel .why-btn.kw-why { display: none !
 #splAddHere[hidden], #splAddHowHere[hidden] { display: none !important; }
 .spl-dirlab { font: 700 .68rem/1.2 var(--narrow); color: #9ad4da; letter-spacing: .04em; white-space: nowrap; }
 .spl-follow { width: auto !important; padding: .12rem .4rem; font-size: .68rem; }
+.spl-reset { width: auto !important; padding: .12rem .45rem; font-size: .68rem; font-weight: 700; letter-spacing: .04em; cursor: pointer; }
 
 /* ================= v15: Practise = five big choices; Playlist = the list for that choice; Settings = its options ================= */
 /* Practise tab: only the picker */

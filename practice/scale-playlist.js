@@ -148,11 +148,13 @@
         if (typeof d.active === 'string' && items.some((g) => g.id === d.active)) activeId = d.active;
         else if (Number.isInteger(d.active) && items[d.active]) activeId = items[d.active].id;
         else if (items[0]) activeId = items[0].id;
+        const ver = Number(d.version) || 0;
+        if (migratePlaylistOrder(ver)) save();
       }
     } catch (e) { /* none yet */ }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ app: 'Tenor Sax Studio', kind: 'scale play list', version: 3, loop: loopList, active: activeId, items })); } catch (e) { /* storage blocked */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ app: 'Tenor Sax Studio', kind: 'scale play list', version: LIST_VER, loop: loopList, active: activeId, items })); } catch (e) { /* storage blocked */ }
   }
   function activeIndex() {
     const i = items.findIndex((g) => g.id === activeId);
@@ -195,10 +197,74 @@
     if (chrom) return st.thruDir === 'flats' ? 'chrom-down' : 'chrom-up';
     return st.thruDir === 'flats' ? 'fourths' : 'fifths';
   }
+  const ORDER_STORE = 'saxStudio.keyWheelOrder';
+  const LIST_VER = 4;   // v20: one-time reset of list order saved by the pre-v20 rotation bug
+  function savedWheelOrder() {
+    try {
+      const o = localStorage.getItem(ORDER_STORE);
+      if (o === 'chrom' || o === 'fourths' || o === 'fifths') return o;
+    } catch (e) { /* storage blocked */ }
+    return null;
+  }
   function wheelDir() {
-    const o = window.__keyWheel && window.__keyWheel.order();
+    const o = (window.__keyWheel && window.__keyWheel.order()) || savedWheelOrder();
     if (o === 'chrom') return st.thruDir === 'flats' ? 'chrom-down' : 'chrom-up';
     return o === 'fourths' ? 'fourths' : 'fifths';
+  }
+  function officialDir(g) {
+    if (g && (g.dir === 'fourths' || g.dir === 'fifths' || g.dir === 'chrom-up' || g.dir === 'chrom-down')) return g.dir;
+    return wheelDir();
+  }
+  // Put a group back on the standard C-anchored cycle for its order toggle (or degree order for Modes of a key).
+  // Existing tick / tempo / reps on each key are kept (used by the one-time v20 migration).
+  function applyStandardOrder(g, opts) {
+    opts = opts || {};
+    if (!g || g.kind === 'longtones') return false;
+    if (g.modesOf) {
+      const parent = g.start || 'major:0:0';
+      const built = makeModesKeys(parent);
+      if (!built.length) return false;
+      const byMode = new Map();
+      g.keys.forEach((k) => { if (k && k.key) byMode.set(String(k.key).split(':')[0], k); });
+      g.keys = built.map((nk) => {
+        const old = byMode.get(String(nk.key).split(':')[0]);
+        return old ? { ...old, key: nk.key } : nk;
+      });
+      g.start = parent;
+      g.customOrder = true;   // stops the wheel from rewriting degree order
+      if (opts.tickAll) g.keys.forEach((k) => { k.on = true; });
+      g.on = true;
+      return true;
+    }
+    const mode = g.mode || (g.keys[0] && String(g.keys[0].key).split(':')[0]);
+    const dir = officialDir(g);
+    const origin = startKeyFor(mode) || (mode + ':0:0');
+    g.start = origin;
+    g.dir = dir;
+    g.customOrder = false;
+    if (typeof reorderKeys === 'function') g.keys = reorderKeys(g.keys, dir, origin);
+    if (opts.tickAll) g.keys.forEach((k) => { k.on = true; });
+    g.on = true;
+    return true;
+  }
+  function migratePlaylistOrder(ver) {
+    if (ver >= LIST_VER) return false;
+    let changed = false;
+    items.forEach((g) => {
+      if (!g || g.kind === 'longtones') return;
+      if (applyStandardOrder(g, { tickAll: false })) changed = true;
+    });
+    return changed;
+  }
+  function resetGroup(g) {
+    if (!g || g.kind === 'longtones') return false;
+    applyStandardOrder(g, { tickAll: true });
+    g.open = true;
+    save();
+    // Live edit: do not stop playback; the new order and ticks are picked up at the next key boundary.
+    queueChanged();
+    note('Reset to the standard order, every key ticked');
+    return true;
   }
   function findScaleGroup(mode, form) {
     const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode === mode && (form == null || g.form === form));
@@ -729,6 +795,7 @@
         <select data-a="greps" title="Set every key in this scale to this many repeats. This is an override: it updates each key’s own setting.">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === g.reps ? ' selected' : ''}>×${n}</option>`).join('')}</select>
         <select id="splDir" hidden data-a="gdir" title="${esc((DIR[g.dir] || {}).title || '')}">${dirOptions(g)}</select>
         ${g.modesOf ? `<span class="spl-dirlab" title="The seven modes stay in degree order, from the 1st to the 7th of the parent key.">by degree</span>` : dirToggle(g)}
+        <button type="button" id="plReset" class="pill spl-reset" data-a="plreset" title="Put the keys back into the standard order and tick every row. A custom drag order is cleared. If a list is playing, this takes effect at the next key.">Reset</button>
         ${g.modesOf ? '' : (g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button><button type="button" class="pill spl-follow" data-a="followorder" title="Put the keys back into the Order set on the wheel">Follow Order</button>` : `<button type="button" class="pill spl-follow" data-a="userandom" title="Shuffle these keys into a random order">Random</button>`)}
         <span class="spl-ud" title="${g.upDown ? 'Up and back down' : 'Up only'}">${g.upDown ? '⇅' : '↑'}</span>
       </div>
@@ -805,16 +872,15 @@
     else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
     else if (act === 'userandom') setDir(g, 'random', { force: true });
     else if (act === 'followorder') setDir(g, wheelDir(), { force: true });
+    else if (act === 'plreset') resetGroup(g);
     else if (act === 'gdirpick') {
       const dir = a.dataset.dir;
+      const want = dir === 'fourths' ? 'fourths' : dir === 'fifths' ? 'fifths' : (dir === 'chrom-down' ? 'chrom-down' : 'chrom-up');
       const btnId = dir === 'fourths' ? 'kwOrderFourths' : dir === 'fifths' ? 'kwOrderFifths' : 'kwOrderChrom';
       const b = $(btnId);
+      // Clicking an order button, even the one already on, always restores the standard C-anchored cycle and clears a drag order.
       if (b && !b.classList.contains('on')) b.click();
-      else {
-        // already the wheel order: still put this group on that order (e.g. leaving Random)
-        const want = dir === 'fourths' ? 'fourths' : dir === 'fifths' ? 'fifths' : (dir === 'chrom-down' ? 'chrom-down' : 'chrom-up');
-        setDir(g, want, { force: true });
-      }
+      else setDir(g, want, { force: true });
     }
     else if (act === 'kplay' && g.kind !== 'longtones' && ki >= 0) playOneKey(g, g.keys[ki]);
     else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
@@ -1191,7 +1257,7 @@
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
-    playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, invalidatePlaySegs, queueChanged, listOrder: () => {
+    playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, invalidatePlaySegs, queueChanged, resetGroup, applyStandardOrder, listOrder: () => {
       const g = items[activeIndex()];
       return g && g.keys ? g.keys.map((k) => k.key) : [];
     }, tickKey: (value, on) => {
