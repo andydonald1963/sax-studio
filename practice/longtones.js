@@ -10,15 +10,32 @@
   let drone = null, raf = 0, traces = { pitch: [], db: [] };
 
   function load() {
-    const d = { hold: 8, rest: 3, count: 8, seq: 'chrom-up', start: 60, custom: 'C4 D4 E4 F4 G4', drone: true, messa: 'steady', centsBand: 10, dbBand: 3, dyn: 8, monitor: true };
+    const d = { hold: 8, rest: 3, count: 8, seq: 'chrom-up', start: 60, custom: 'C4 D4 E4 F4 G4', drone: true, messa: 'steady', centsBand: 10, dbBand: 3, dyn: 8, monitor: true, kind: 'long', partials: 5, ovHold: 5, ovRest: 2 };
     try { const s = JSON.parse(localStorage.getItem(STORE) || 'null'); if (s && typeof s === 'object') Object.assign(d, s); } catch (e) { /* */ }
     d.hold = Math.max(4, Math.min(30, +d.hold || 8)); d.rest = Math.max(0, Math.min(15, +d.rest || 3));
+    d.kind = d.kind === 'over' ? 'over' : 'long'; d.partials = Math.max(3, Math.min(5, +d.partials || 5));
+    d.ovHold = Math.max(4, Math.min(30, +d.ovHold || 5)); d.ovRest = Math.max(0, Math.min(15, isNaN(+d.ovRest) ? 2 : +d.ovRest));
     d.count = Math.max(1, Math.min(24, +d.count || 8)); d.start = Math.max(S.LOW, Math.min(S.HIGH, +d.start || 60));
     return d;
   }
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) { /* */ } };
 
-  function midiName(m) { try { return S.spelledName(S.writtenSpell(m)); } catch (e) { return String(m); } }
+  // ---------- overtones: the fingered low note, then its harmonics (partials) without changing the fingering ----------
+  // Written offsets above the fingered note for partials 1 to 5: the note itself, octave, octave + fifth, two octaves, two octaves + major third.
+  const OV_NOTES = [58, 59, 60, 61, 62];                 // written low B♭, B, C, C♯, D on tenor
+  const OV_SEMI = [0, 12, 19, 24, 28];
+  const OV_CENTS = [0, 0, 2, 0, -14];                    // true harmonics sit a touch off the piano's notes (5th partial about 14 cents flat)
+  const OV_WORDS = ['the fingered note', 'the octave', 'the octave and a fifth', 'two octaves', 'two octaves and a major third'];
+  const isOver = () => cfg.kind === 'over';
+  const holdOf = () => (isOver() ? cfg.ovHold : cfg.hold), restOf = () => (isOver() ? cfg.ovRest : cfg.rest);
+  const partialNotes = (m, P) => OV_SEMI.slice(0, P || cfg.partials).map((s) => m + s);
+  const LT_HINT_LONG = ($('ltScore') && $('ltScore').textContent) || '', LT_HINT_OVER = 'A pitch and volume report follows each hold.';
+  const LEAD_LONG = ($('ltLead') && $('ltLead').textContent) || '';
+  // overtones are spelled for the exercise (B♭ not A♯; the major third above C♯ shown as F), whatever key the scale page is in
+  const OV_SP = [[0, 0], [0, 1], [1, 0], [1, 1], [2, 0], [3, 0], [3, 1], [4, 0], [4, 1], [5, 0], [6, -1], [6, 0]];
+  const ovSp = (m) => { const q = OV_SP[((m % 12) + 12) % 12]; return { letter: q[0], acc: q[1], midi: m }; };
+  const ovCtx = () => (run && run.phase ? !!run.over : isOver());
+  function midiName(m) { try { return S.spelledName(ovCtx() ? ovSp(m) : S.writtenSpell(m)); } catch (e) { return String(m); } }
   function parseName(t) {
     const m = String(t).trim().match(/^([A-Ga-g])([#♯b♭]*)(-1|[0-8])$/);
     if (!m) return null;
@@ -29,6 +46,7 @@
   }
   function buildNotes(src) {
     const c = src || cfg;
+    if (!src && isOver()) return OV_NOTES.slice();
     if (c.kind === 'longtones' && Array.isArray(c.notes)) return c.notes.filter((n) => n.on !== false).map((n) => +n.midi);
     const n = Math.max(1, Math.min(24, +(c.count || cfg.count) || 8));
     const seq = c.seq || cfg.seq;
@@ -64,8 +82,10 @@
   }
   function syncForm() {
     if (!$('ltHold')) return;
-    $('ltHold').value = cfg.hold; $('ltHoldN').textContent = cfg.hold + ' s';
-    $('ltRest').value = cfg.rest; $('ltRestN').textContent = cfg.rest + ' s';
+    $('ltHold').value = holdOf(); $('ltHoldN').textContent = holdOf() + ' s';
+    $('ltRest').value = restOf(); $('ltRestN').textContent = restOf() + ' s';
+    if ($('ltPartials')) $('ltPartials').value = String(cfg.partials);
+    syncKind();
     $('ltCount').value = cfg.count;
     $('ltSeq').value = cfg.seq; $('ltStart').value = String(cfg.start);
     $('ltCustom').value = cfg.custom; $('ltDrone').checked = cfg.drone;
@@ -77,17 +97,39 @@
     preview();
   }
   function readForm() {
-    cfg.hold = +$('ltHold').value; cfg.rest = +$('ltRest').value; cfg.count = Math.max(1, Math.min(24, +$('ltCount').value || 8));
+    if (isOver()) { cfg.ovHold = +$('ltHold').value; cfg.ovRest = +$('ltRest').value; } else { cfg.hold = +$('ltHold').value; cfg.rest = +$('ltRest').value; }
+    if ($('ltPartials')) cfg.partials = Math.max(3, Math.min(5, +$('ltPartials').value || 5));
+    cfg.count = Math.max(1, Math.min(24, +$('ltCount').value || 8));
     cfg.seq = $('ltSeq').value; cfg.start = +$('ltStart').value; cfg.custom = $('ltCustom').value;
     cfg.drone = $('ltDrone').checked; cfg.messa = $('ltMessa').value;
     cfg.centsBand = +$('ltCents').value; cfg.dbBand = +$('ltDb').value; cfg.monitor = $('ltMonitor').checked;
     save();
-    $('ltHoldN').textContent = cfg.hold + ' s'; $('ltRestN').textContent = cfg.rest + ' s';
+    $('ltHoldN').textContent = holdOf() + ' s'; $('ltRestN').textContent = restOf() + ' s';
     const custom = cfg.seq === 'custom'; $('ltCustomRow').hidden = !custom; $('ltStartRow').hidden = custom; $('ltCount').disabled = custom;
     preview();
   }
+  function syncKind() {
+    const over = isOver();
+    document.body.dataset.ltKind = over ? 'over' : 'long';
+    document.querySelectorAll('#ltKindSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.v === 'over') === over));
+    const h = $('ltCardTitle'); if (h) h.textContent = over ? 'Overtones' : 'Long tones';
+    const lead = $('ltLead');
+    if (lead) lead.textContent = over ? 'Finger a low note and keep that fingering down. Play the fingered note, then let the note climb to its next partials: the octave, the octave and a fifth, and on. Each partial is held, then a short rest. The reference tone and timer work anywhere. The pitch trace needs the microphone, which needs a secure page (https or localhost), not a file opened directly.' : LEAD_LONG;
+    const tip = $('ltOvTip');
+    if (tip) { tip.hidden = !over; if (over) tip.innerHTML = '<b>Tip:</b> keep the low-note fingering down. Change partials with your throat, tongue and air (say \u201Coh\u201D, then \u201Cee\u201D), not by biting. Match the reference tone: keep Drone on.'; }
+    const sc = $('ltScore');
+    if (sc && !running()) { if (over && /^Press Start, then hold/.test(sc.textContent)) sc.textContent = LT_HINT_OVER; else if (!over && sc.textContent === LT_HINT_OVER) sc.textContent = LT_HINT_LONG; }
+    const bt = $('ltBoardTitle'); if (bt) bt.textContent = over ? 'Fingered notes' : 'Notes';
+  }
+  function setKind(v) {
+    v = v === 'over' ? 'over' : 'long';
+    if (cfg.kind === v) { syncKind(); return; }
+    if (running()) stop('stopped');
+    cfg.kind = v; save(); rowSig = ''; syncForm(); renderList(true); resize();
+  }
   function preview() {
     const notes = buildNotes(), el = $('ltPreview'); if (!el) return;
+    if (isOver()) { el.textContent = 'Fingered: ' + notes.map(midiName).join('  \u00B7  ') + '. Each one plays partials 1 to ' + cfg.partials + '.'; if (typeof renderList === 'function' && !running()) renderList(); return; }
     el.textContent = notes.length ? notes.map(midiName).join('  ·  ') : 'No notes yet — pick a start note or type a list (for example C4 D4 E4).';
     if (typeof renderList === 'function' && !running()) renderList();
   }
@@ -102,7 +144,7 @@
   function syncRows() {
     const base = buildNotes(), seen = {};
     const ids = base.map((m) => { seen[m] = (seen[m] || 0) + 1; return m + '#' + seen[m]; });
-    const sig = ids.join(',');
+    const sig = cfg.kind + ':' + ids.join(',');
     if (sig === rowSig && rows.length === base.length) return false;
     rowSig = sig;
     rows = base.map((m, i) => ({ id: ids[i], midi: m, on: onMap[ids[i]] !== false, reps: Math.max(1, Math.min(8, +repsMap[ids[i]] || 1)) }));
@@ -113,21 +155,26 @@
   function plan(target) {
     const all = target == null || target === 'all';
     const pick = all ? rows.map((r, i) => ({ r, i })).filter((x) => x.r.on) : [{ r: rows[target], i: target }].filter((x) => x.r);
-    const notes = [], rowOf = [];
-    pick.forEach(({ r, i }) => { for (let k = 0; k < (all ? r.reps : 1); k++) { notes.push(r.midi); rowOf.push(i); } });
-    return { notes, rowOf, single: !all };
+    const notes = [], rowOf = [], parts = [], fing = [], adj = [], over = isOver();
+    pick.forEach(({ r, i }) => {
+      for (let k = 0; k < (all ? r.reps : 1); k++) {
+        if (over) partialNotes(r.midi).forEach((m, q) => { notes.push(m); rowOf.push(i); parts.push(q + 1); fing.push(r.midi); adj.push(OV_CENTS[q]); });
+        else { notes.push(r.midi); rowOf.push(i); }
+      }
+    });
+    return { notes, rowOf, single: !all, over, parts, fing, adj };
   }
   function renderList(force) {
     const list = $('ltList'); if (!list) return;
     if ($('ltListCard')) $('ltListCard').hidden = false;
     const changed = syncRows();
-    const title = $('ltBoardTitle'); if (title) title.textContent = 'Notes';
+    const title = $('ltBoardTitle'); if (title) title.textContent = isOver() ? 'Fingered notes' : 'Notes';
     const greps = $('ltGroupReps');
     if (greps && rows.length && rows.every((r) => r.reps === rows[0].reps)) greps.value = String(rows[0].reps);
-    const sig = rowSig + '|' + rows.map((r) => (r.on ? 1 : 0) + ':' + r.reps).join('') + '|' + cfg.hold + '|' + cfg.rest;
+    const sig = rowSig + '|' + rows.map((r) => (r.on ? 1 : 0) + ':' + r.reps).join('') + '|' + holdOf() + '|' + restOf() + '|' + cfg.partials;
     if (force || changed || list.dataset.sig !== sig) {
       list.dataset.sig = sig;
-      const sub = 'Hold ' + cfg.hold + ' s' + (cfg.rest ? ', then rest ' + cfg.rest + ' s' : '');
+      const sub = isOver() ? 'Partials 1\u2013' + cfg.partials + ', hold ' + holdOf() + ' s each' : 'Hold ' + cfg.hold + ' s' + (cfg.rest ? ', then rest ' + cfg.rest + ' s' : '');
       list.innerHTML = rows.length ? rows.map((r, i) => {
         const nm = midiName(r.midi), col = LT_COLS[i % LT_COLS.length];
         return '<li class="sec-item' + (r.on ? '' : ' off') + (i === rowSel ? ' sel' : '') + (running() && rowLit === i ? ' now' : '') + '" data-i="' + i + '" style="--c:' + col + '" draggable="false">'
@@ -135,9 +182,9 @@
           + '<span class="grip" title="Drag to change the order" aria-label="Drag to reorder">\u22EE\u22EE</span>'
           + '<span class="sn" style="--c:' + col + '">' + (i + 1) + ':</span>'
           + '<input type="checkbox" class="on" ' + (r.on ? 'checked ' : '') + 'data-a="on" title="Tick to include this note when you press Play all" aria-label="Include in Play all">'
-          + '<span class="nm" title="Written for tenor sax">' + nm + '</span>'
-          + '<button type="button" class="ib" data-a="play" data-state="play" title="Hold just this note (no count-in).">\u25B6</button>'
-          + '<select class="reps" data-a="reps" title="How many times this note is held when you press Play all." aria-label="Repeats for ' + nm + '">' + S.repsSelectHTML(r.reps) + '</select>'
+          + '<span class="nm" title="Written for tenor sax">' + nm + '' + '</span>'
+          + '<button type="button" class="ib" data-a="play" data-state="play" title="' + (isOver() ? 'Play the partials of just this fingered note (no count-in).' : 'Hold just this note (no count-in).') + '">\u25B6</button>'
+          + '<select class="reps" data-a="reps" title="How many times this ' + (isOver() ? 'set of partials is played' : 'note is held') + ' when you press Play all." aria-label="Repeats for ' + nm + '">' + S.repsSelectHTML(r.reps) + '</select>'
           + '</div>'
           + '<div class="r2"><span class="ch-spell">' + sub + '</span>'
           + '<button type="button" class="ib" data-act="up" title="Move up the list"' + (i === 0 ? ' disabled' : '') + '>\u2191</button>'
@@ -168,6 +215,7 @@
   function showIdleNote() {
     if (running() || !rows.length) return;
     const n = $('ltNow'); if (n && rows[rowSel]) n.textContent = midiName(rows[rowSel].midi);
+    const nx = $('ltNext'); if (nx) { if (isOver() && rows[rowSel]) nx.textContent = 'Then partials 2 to ' + cfg.partials; else if (/^Then partials/.test(nx.textContent)) nx.textContent = ''; }
   }
   function selectRow(i, quiet) {
     if (i < 0 || i >= rows.length) return;
@@ -198,22 +246,27 @@
   function drawStaveStrip() {
     const el = $('ltStave'); if (!el || typeof Vex === 'undefined') return;
     const fromList = !!(run && run.fromList);
-    const notes = fromList ? run.notes : rows.map((r) => r.midi);
-    const idx = running() ? (fromList ? run.i : rowLit) : rowSel;
+    const over = running() ? !!run.over : isOver();
+    let notes = fromList ? run.notes : rows.map((r) => r.midi), idx = running() ? (fromList ? run.i : rowLit) : rowSel;
+    if (over) {   // overtones: the bars are the partials of the fingered note being played (or selected)
+      const ri = running() ? Math.max(0, rowLit) : rowSel, row = rows[ri];
+      notes = row ? partialNotes(row.midi, running() && run.P ? run.P : cfg.partials) : [];
+      idx = running() && run.parts ? run.parts[run.i] - 1 : 0;
+    }
     const page = Math.max(0, Math.floor(Math.max(0, idx) / PER_PAGE));
     const W = Math.max(200, el.clientWidth), VF = Vex.Flow;
-    const sig = [notes.join(','), page, W, fromList].join('|');
+    const sig = [notes.join(','), page, W, fromList, over].join('|');
     if (el.dataset.sig !== sig) {
       el.dataset.sig = sig; el.innerHTML = ''; stNotes = [];
       const a = page * PER_PAGE, b = Math.min(notes.length, a + PER_PAGE), n = b - a;
-      const cap = $('ltStaveCap'); if (cap) cap.textContent = notes.length ? (n === notes.length ? notes.length + ' note' + (notes.length === 1 ? '' : 's') : 'Notes ' + (a + 1) + '\u2013' + b + ' of ' + notes.length) : '';
+      const cap = $('ltStaveCap'); if (cap) cap.textContent = over ? (notes.length ? 'Bar 1 is the fingered note; the others are its partials 2 to ' + notes.length : '') : notes.length ? (n === notes.length ? notes.length + ' note' + (notes.length === 1 ? '' : 's') : 'Notes ' + (a + 1) + '\u2013' + b + ' of ' + notes.length) : '';
       if (n > 0) {
         const H = Math.max(80, el.clientHeight || 108);
         const r = new VF.Renderer(el, VF.Renderer.Backends.SVG); r.resize(W, H);
         const ctx = r.getContext(), clefX = 46, bw = (W - 14 - clefX) / n, line0 = Math.round(H * 0.34);
         const svg = el.querySelector('svg'); svg.setAttribute('class', 'lt-stave-svg');
         for (let k = 0; k < n; k++) {
-          const m = notes[a + k], sp = S.writtenSpell(m);
+          const m = notes[a + k], sp = over ? ovSp(m) : S.writtenSpell(m);
           const w = bw + (k === 0 ? clefX : 0), x = 6 + (k === 0 ? 0 : clefX + k * bw);
           const st = new VF.Stave(x, 0, w, { space_above_staff_ln: line0 / 10, space_below_staff_ln: (H - line0 - 40) / 10 }); if (k === 0) st.addClef('treble');
           st.setContext(ctx).draw();
@@ -227,6 +280,11 @@
           const bx = k === 0 ? x + clefX - 6 : x, by = 2;
           Object.entries({ x: bx, y: by, width: w - (k === 0 ? clefX - 6 : 0), height: H - 4, rx: 5, class: 'lt-bar', 'data-i': a + k }).forEach(([q, val]) => rect.setAttribute(q, val));
           svg.insertBefore(rect, svg.firstChild);
+          if (over) {
+            const tx = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+            tx.setAttribute('x', bx + (w - (k === 0 ? clefX - 6 : 0)) - 7); tx.setAttribute('y', H - 8); tx.setAttribute('class', 'lt-bar-lab'); tx.setAttribute('text-anchor', 'end');
+            tx.textContent = String(k + 1); svg.appendChild(tx);
+          }
           stNotes.push({ i: a + k, note: sn });
         }
       }
@@ -255,15 +313,15 @@
     });
     $('ltPlayAll').addEventListener('click', playAll);
     const st = $('ltStave');
-    if (st) st.addEventListener('click', (e) => { const r = e.target.closest && e.target.closest('.lt-bar'); if (r && !running()) selectRow(+r.getAttribute('data-i')); });
+    if (st) st.addEventListener('click', (e) => { const r = e.target.closest && e.target.closest('.lt-bar'); if (r && !running() && !isOver()) selectRow(+r.getAttribute('data-i')); });
   }
 
   // ---------- drone (a quiet sine at concert pitch of the written target) ----------
-  function droneOn(midi) {
+  function droneOn(midi, adj) {
     droneOff();
     if (!cfg.drone && !(run && run.drone)) return;
     try {
-      const concert = midi + S.TRANSPOSE, freq = 440 * Math.pow(2, (concert - 69) / 12);
+      const concert = midi + S.TRANSPOSE, freq = 440 * Math.pow(2, (concert - 69 + (adj || 0) / 100) / 12);
       drone = new Tone.Oscillator({ type: 'sine', frequency: freq, volume: -26 }).toDestination();
       drone.start();
     } catch (e) { drone = null; }
@@ -363,10 +421,11 @@
     const ring = $('ltArc'), lab = $('ltPhase'), name = $('ltNow'), nxt = $('ltNext');
     if (name) name.textContent = midiName(midi);
     const q = run.notes, i = run.i;
-    if (nxt) nxt.textContent = i + 1 < q.length ? 'Next ' + midiName(q[i + 1]) : (i + 1 === q.length && ph !== 'done' ? 'Last note' : '');
+    if (nxt && run.over && run.parts) nxt.textContent = 'Fingering ' + midiName(run.fing[Math.min(i, q.length - 1)]) + ' \u00B7 partial ' + run.parts[Math.min(i, q.length - 1)] + ' of ' + run.P;
+    else if (nxt) nxt.textContent = i + 1 < q.length ? 'Next ' + midiName(q[i + 1]) : (i + 1 === q.length && ph !== 'done' ? 'Last note' : '');
     if (lab) lab.textContent = ph === 'count' ? 'Get ready' : ph === 'hold' ? 'Hold' : ph === 'rest' ? 'Rest' : 'Done';
     $('ltStage').dataset.phase = ph;
-    if (ph === 'hold') droneOn(midi); else droneOff();
+    if (ph === 'hold') droneOn(midi, run.adj ? run.adj[run.i] : 0); else droneOff();
     setArc(ph === 'count' ? 0 : 0);
     const sc = $('ltScore'); if (sc && ph === 'hold') sc.textContent = 'Listening…';
   }
@@ -385,7 +444,7 @@
     if (!notes.length) { setMicMsg('Add some notes first (pick a start note, a scale, or type a list).', 'err'); return; }
     try { await Tone.start(); } catch (e) { /* */ }
     const src = run && run.src ? run.src : cfg;
-    run = { notes, i: (run && run.noteIndex >= 0 ? run.noteIndex : 0), phase: 'count', t0: performance.now(), hold: +(src.hold || cfg.hold), rest: +(src.rest || cfg.rest), drone: !!(src.drone ?? cfg.drone), messa: src.messa || cfg.messa, centsBand: +(src.centsBand || cfg.centsBand), dbBand: +(src.dbBand || cfg.dbBand), samples: [], scores: (run && run.scores) || [], rowOf: pl ? pl.rowOf : null, skipCount: !!(pl && pl.single), fromList: !!(run && run.fromList), onDone: run && run.onDone, src, startedAt: Date.now() };
+    run = { notes, i: (run && run.noteIndex >= 0 ? run.noteIndex : 0), phase: 'count', t0: performance.now(), hold: (own && pl.over) ? cfg.ovHold : +(src.hold || cfg.hold), rest: (own && pl.over) ? cfg.ovRest : +(src.rest || cfg.rest), over: !!(own && pl.over), parts: pl ? pl.parts : null, fing: pl ? pl.fing : null, adj: (pl && pl.over) ? pl.adj : null, P: cfg.partials, drone: !!(src.drone ?? cfg.drone), messa: src.messa || cfg.messa, centsBand: +(src.centsBand || cfg.centsBand), dbBand: +(src.dbBand || cfg.dbBand), samples: [], scores: (run && run.scores) || [], rowOf: pl ? pl.rowOf : null, skipCount: !!(pl && pl.single), fromList: !!(run && run.fromList), onDone: run && run.onDone, src, startedAt: Date.now() };
     cfg.drone = run.drone; cfg.messa = run.messa;
     $('ltGo').textContent = '■ Stop'; $('ltGo').classList.add('on');
     if (cfg.monitor) {
@@ -399,7 +458,7 @@
   }
   function stop(why) {
     if (!run) return;
-    const cb = run.onDone, fromList = run.fromList, scores = run.scores, notes = run.notes, hold = run.hold, startedAt = run.startedAt;
+    const cb = run.onDone, fromList = run.fromList, scores = run.scores, notes = run.notes, hold = run.hold, startedAt = run.startedAt, over = run.over ? { P: run.P, fing: [...new Set(run.fing)] } : null;
     droneOff(); cancelAnimationFrame(raf); raf = 0;
     run = null;
     $('ltGo').textContent = '▶ Start'; $('ltGo').classList.remove('on');
@@ -407,22 +466,22 @@
     rowTarget = null; rowLit = -1; renderList(true);
     $('ltPhase').textContent = why === 'done' ? 'Finished' : 'Stopped';
     setArc(0);
-    if (why === 'done') logSession(notes, hold, scores, startedAt, fromList);
+    if (why === 'done') logSession(notes, hold, scores, startedAt, fromList, over);
     if (fromList && cb) cb(why === 'done' ? 'natural' : 'stopped');
   }
-  function logSession(notes, hold, scores, startedAt, fromList) {
+  function logSession(notes, hold, scores, startedAt, fromList, over) {
     const ok = scores.filter((s) => s.pitch != null);
     const avgP = ok.length ? ok.reduce((a, s) => a + s.pitch, 0) / ok.length : null;
     const avgD = ok.length ? ok.reduce((a, s) => a + (s.db || 0), 0) / ok.length : null;
     const summary = avgP == null ? 'No scored notes' : `Average steadiness: pitch ±${Math.round(avgP)} cents` + (avgD != null ? `, volume ${Math.round(avgD)} dB` : '');
-    const entry = { kind: 'practice', t: startedAt || Date.now(), secs: Math.round(((Date.now() - (startedAt || Date.now())) / 1000)), what: 'Long tones', key: notes.map(midiName).join(' '), pattern: hold + ' s holds', tempo: 0, reps: notes.length, keys: 1, list: !!fromList, done: true, note: summary };
+    const entry = { kind: 'practice', t: startedAt || Date.now(), secs: Math.round(((Date.now() - (startedAt || Date.now())) / 1000)), what: over ? 'Overtones' : 'Long tones', key: over ? over.fing.map(midiName).join(' ') + ' (partials 1\u2013' + over.P + ')' : notes.map(midiName).join(' '), pattern: hold + ' s holds', tempo: 0, reps: notes.length, keys: 1, list: !!fromList, done: true, note: summary };
     try { if (parent !== window) parent.postMessage({ type: 'sax:log', entry }, '*'); } catch (e) { /* */ }
     const sc = $('ltScore'); if (sc) sc.textContent = 'Session: ' + summary;
   }
   function finishNote() {
     const scored = scoreNote(run.samples, run.notes[run.i], run.hold, run.messa, run.centsBand, run.dbBand);
     run.scores.push(scored);
-    const sc = $('ltScore'); if (sc) sc.textContent = midiName(run.notes[run.i]) + ': ' + scored.text;
+    const sc = $('ltScore'); if (sc) sc.textContent = (run.over && run.parts ? 'Partial ' + run.parts[run.i] + ' (' + midiName(run.notes[run.i]) + ')' : midiName(run.notes[run.i])) + ': ' + scored.text;
     run.i++;
     if (run.i >= run.notes.length) { setPhase('done', run.notes[run.i - 1]); stop('done'); return; }
     if (run.fromList && run.noteIndex >= 0) { // playlist asked for a single note; let the list advance
@@ -436,7 +495,7 @@
     const t = (performance.now() - run.t0) / 1000;
     let cents = null;
     if (r.freq) {
-      const target = concertFreq(run.notes[run.i]);
+      const target = concertFreq(run.notes[run.i]) * Math.pow(2, (run.adj ? run.adj[run.i] : 0) / 1200);
       cents = 1200 * Math.log2(r.freq / target);
       if (!isFinite(cents) || Math.abs(cents) > 500) cents = null;
     }
@@ -468,6 +527,7 @@
   function running() { return !!(run && run.phase && run.phase !== 'done'); }
 
   function runFromList(g, opts) {
+    if (isOver()) { cfg.kind = 'long'; save(); rowSig = ''; }
     const notes = (g.notes || []).filter((n) => n.on !== false).map((n) => n.midi);
     if (!notes.length) { if (opts && opts.onDone) opts.onDone('natural'); return; }
     if (stMode() !== 'longtones') { const b = document.querySelector('#modeSeg button[data-v="longtones"]'); if (b) b.click(); }
@@ -478,6 +538,7 @@
   }
   function stMode() { return (S.state && S.state.mode) || document.body.dataset.mode; }
   function openFromList(g) {
+    if (isOver()) { cfg.kind = 'long'; save(); rowSig = ''; }
     if (stMode() !== 'longtones') { const b = document.querySelector('#modeSeg button[data-v="longtones"]'); if (b) b.click(); }
     cfg.hold = g.hold; cfg.rest = g.rest; cfg.drone = g.drone; cfg.messa = g.messa; cfg.centsBand = g.centsBand; cfg.dbBand = g.dbBand;
     cfg.seq = 'custom'; cfg.custom = (g.notes || []).map((n) => midiName(n.midi)).join(' '); cfg.count = (g.notes || []).length;
@@ -499,7 +560,8 @@
   function bind() {
     if (!$('ltHold')) return;
     fillStart(); bindList();
-    ['ltHold', 'ltRest', 'ltCount', 'ltSeq', 'ltStart', 'ltCustom', 'ltDrone', 'ltMessa', 'ltCents', 'ltDb', 'ltMonitor'].forEach((id) => {
+    if ($('ltKindSeg')) $('ltKindSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setKind(b.dataset.v); });
+    ['ltPartials', 'ltHold', 'ltRest', 'ltCount', 'ltSeq', 'ltStart', 'ltCustom', 'ltDrone', 'ltMessa', 'ltCents', 'ltDb', 'ltMonitor'].forEach((id) => {
       const el = $(id); if (!el) return;
       el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' || el.type === 'number' ? 'change' : 'input', readForm);
     });
@@ -510,5 +572,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind); else bind();
 
-  window.__lt = { rows: () => rows, selected: () => rowSel, playRow, playAll, moveRow, selectRow, toggle, start, stop, run: runFromList, enter, leave, running, openFromList, buildNotes, cfg: () => cfg, scores: () => (run && run.scores) || [], phase: () => (run && run.phase) || 'idle', now: () => (run ? run.notes[run.i] : null) };
+  window.__lt = { rows: () => rows, selected: () => rowSel, playRow, playAll, moveRow, selectRow, toggle, start, stop, run: runFromList, enter, leave, running, openFromList, buildNotes, setKind, cfg: () => cfg, scores: () => (run && run.scores) || [], phase: () => (run && run.phase) || 'idle', now: () => (run ? run.notes[run.i] : null) };
 })();

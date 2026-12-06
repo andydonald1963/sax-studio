@@ -121,7 +121,7 @@
     spelling: 'flat', view: 'written', altissimo: false, tone: 'nv_soft',
     current: 67, sounding: null, octBase: 60, midiIs: 'written', ready: false,
     key: null,            // null = single-note mode, else { letter, acc, mode: 'major'|'minor' }
-    minorForm: 'natural', dimForm: 'hw', pattern: 'straight', upDown: true, tempo: 100,
+    minorForm: 'natural', dimForm: 'hw', pattern: 'straight', lastPattern: 'thirds', scaleKind: 'scales', upDown: true, tempo: 100,
     chromSpell: 'auto', drumStyle: 'swing',
     rhythm: 'auto', swing: 66, accents: false, direction: 'fwd', metroOn: false, twoFour: false, clickVol: -8, playKey: null,
     loopA: null, loopB: null, loopMode: 'off', finishRoot: true, startRoot: false, thruKeys: 1, thruRandom: false, thruPause: 1, thruHoldLast: true, thruDir: 'sharps', drill: '', drillStart4: false, drillSmooth: false, drillThru: 'one', drillPiano: true, drillPage: 0, finishing: false, arm: null, countIn: 4,
@@ -2103,6 +2103,7 @@
     // suggestions: the rhythm follows the pattern on Auto; the drum groove switches to the matching style
     if (P.drums && typeof setDrumStyle === 'function') setDrumStyle(P.drums);
     $('swingCtl').hidden = rhythmOf()[0] !== 'swing';
+    if (state.pattern !== 'straight') { state.lastPattern = state.pattern; if (state.scaleKind !== 'patterns') setScaleKind('patterns', true); }
     refreshAll();
   });
   seg('chromSpellSeg', (v) => { state.chromSpell = v; refreshAll(); });
@@ -2704,6 +2705,16 @@
       + '<p>A tenor that is in tune, with a centred tone, makes every scale and solo sit better. Long tones also open the way to <b>overtones</b> (fingering a low note and letting a higher harmonic speak): the same air and voicing that make a long tone sit also make overtones speak, and overtones in turn feed back into a fuller sound on ordinary notes. The optional swell (messa di voce) trains control of quiet and loud on one breath.</p>'
       + '<h3>On tenor, in particular</h3>'
       + '<p>Support the air from the body; do not bite the mouthpiece or blow harder to “fix” a thin note. Use the drone (a quiet concert-pitch reference) and the tuner together: the drone is what you blend with, the tuner is a check. On many tenors some mid-range notes (around written D and E, especially) can sit a little sharp, and the lowest notes can wander sharp or flat depending on the horn, the reed and how you voice them. Treat that as a tendency to listen for, not a rule, and adjust with air and voicing first, mouthpiece position second.</p>'
+      + '<h3 id="phOvertones">Overtones (harmonics)</h3>'
+      + '<p>Every low note has a family of higher notes inside it, called <b>partials</b> or <b>overtones</b>. Finger a low B♭ and, without changing a finger, you can make the note jump to the one an octave up, then an octave and a fifth, then two octaves, and so on. On the <b>Sound</b> tab choose <b>Overtones</b> and the stave shows the fingered note (partial 1) and the partials above it.</p>'
+      + '<p><b>What changes the note is your voicing, not your fingers.</b> The shape of your mouth and throat, the position of your tongue and the speed and focus of your air decide which partial speaks. Think of the vowel “oh” for the low note and then “ee” (a smaller, brighter space) as you climb. Keep a relaxed jaw: biting does not help and tends to go sharp.</p>'
+      + '<p>This is the foundation for <b>altissimo</b>. The notes above the normal range are played by controlling the same partials, so a player who can make clean, centred overtones from low B♭ to D has done much of the voicing training that altissimo needs.</p>'
+      + '<ul class="tip-list">'
+      + '<li>Start with partials 1 to 3 and only go to 5 when 2 and 3 speak cleanly. Low B♭ is the easiest place to start; the other low fingerings (B, C, C♯, D) are good for variety.</li>'
+      + '<li>Aim for the reference tone each time (keep Drone on). If you get the wrong partial, ease off and reset the air instead of squeezing the reed.</li>'
+      + '<li>Partial 5 can sit a little flat of a piano’s note, and on a real saxophone partials can sit a bit off, so trust your ear and the reference tone. The tuner is a check, not a target to chase by force.</li>'
+      + '<li>Breathe, then slur between partials smoothly. Five seconds each with a short rest is plenty.</li>'
+      + '</ul>'
       + '<h3>How to practise</h3>'
       + '<ul class="tip-list">'
       + '<li>Start around eight seconds, not thirty. A steady eight seconds with a rest is worth more than a long, fading blast.</li>'
@@ -4477,6 +4488,32 @@
   }
 
   // ---------- mode, chord, progression and drum controls ----------
+  // Scales and Patterns are two doors into the same scale mode: Scales is the straight scale (the pattern
+  // is fixed), Patterns shows the pattern menu. `quiet` only updates the labels, not the pattern.
+  const MODE_NAMES = { scales: 'Scales', patterns: 'Patterns', chords: 'Chords', longtones: 'Sound', prog: 'Progressions' };
+  function pickerValue() { return state.mode === 'scales' ? state.scaleKind : state.mode; }
+  function syncModeButtons() {
+    const v = pickerValue();
+    document.querySelectorAll('#modeSeg button').forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+    document.body.dataset.kind = state.scaleKind;
+    const sf = $('settingsFor'); if (sf) sf.textContent = `Options for ${MODE_NAMES[v] || ''}`;
+    const sel = $('patternSel');
+    if (sel) { const o = sel.querySelector('option[value="straight"]'); if (o) o.hidden = state.scaleKind === 'patterns'; }
+  }
+  function setScaleKind(kind, quiet) {
+    kind = kind === 'patterns' ? 'patterns' : 'scales';
+    state.scaleKind = kind;
+    if (!quiet) {
+      if (kind === 'scales' && state.pattern !== 'straight') state.lastPattern = state.pattern;
+      const want = kind === 'scales' ? 'straight' : (state.pattern !== 'straight' ? state.pattern : (state.lastPattern && state.lastPattern !== 'straight' ? state.lastPattern : 'thirds'));
+      if (state.pattern !== want) {
+        const sel = $('patternSel'); sel.value = want;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        state.scaleKind = kind;
+      }
+    }
+    syncModeButtons();
+  }
   function applyMode() {
     $('scalesCard').hidden = state.mode !== 'scales';
     $('chordsCard').hidden = state.mode !== 'chords';
@@ -4487,6 +4524,7 @@
     if ($('ltStage')) $('ltStage').hidden = !lt;
     $('customRow').hidden = state.prog !== 'custom';
     document.body.dataset.mode = state.mode;
+    syncModeButtons();
     if ($('scaleWhyBtn')) $('scaleWhyBtn').hidden = state.mode !== 'scales';
     if ($('wheelWhyBtn')) $('wheelWhyBtn').hidden = state.mode === 'longtones';
     if (typeof syncChordPlayUi === 'function') syncChordPlayUi();
@@ -4495,7 +4533,10 @@
     requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
   }
   seg('modeSeg', (v) => {
+    const kind = v === 'patterns' ? 'patterns' : v === 'scales' ? 'scales' : null;
+    if (kind) v = 'scales';
     stopPlayback(); state.mode = v; state.playKey = null; applyMode();
+    if (kind) setScaleKind(kind);
     if (v !== 'scales') loadBank('piano').catch((err) => console.error(err));
     if (v === 'prog' && !$('progFrom').options.length) fillBarRange();
     if (v === 'chords') wheelToChordRoot();
@@ -4945,7 +4986,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
+    applyKeyValue, setScaleKind, syncModeButtons, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,

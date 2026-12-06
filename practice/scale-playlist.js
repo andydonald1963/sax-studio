@@ -581,10 +581,11 @@
   // ---------- apply & play ----------
   function clickSeg(id, v) { const b = document.querySelector(`#${id} button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); }
   function applyKeyItem(g, k) {
-    if (st.mode !== 'scales') clickSeg('modeSeg', 'scales');
+    if (st.mode !== 'scales') clickSeg('modeSeg', g.pattern === 'straight' ? 'scales' : 'patterns');
     if ($('keySel').value !== k.key) { $('keySel').value = k.key; $('keySel').dispatchEvent(new Event('change')); }
     if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
     if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
+    if (S.setScaleKind) S.setScaleKind(g.pattern === 'straight' ? 'scales' : 'patterns', true);
     if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
     S.setTempo(k.tempo != null ? k.tempo : g.tempo);
     if (P.on) { st.loopMode = 'off'; S.clearLoop(); st.thruKeys = 1; S.syncThru(); }
@@ -707,7 +708,7 @@
     const col = $('selectCol');
     col.classList.toggle('spl-on', listOn);
     col.classList.toggle('spl-prefs', prefsOn);
-    $('splPanel').hidden = !listOn;
+    $('splPanel').hidden = !(listOn && st.mode === 'scales');
     const block = $('settingsBlock');
     if (block) block.hidden = !prefsOn;
     $('splTabList').classList.toggle('on', listOn);
@@ -721,8 +722,21 @@
       document.querySelectorAll('#selectCol details.acc').forEach((d) => { d.open = false; });
       document.body.classList.remove('acc-open');
     }
+    syncPlNone();
     try { localStorage.setItem('saxStudio.splTab', listOn ? 'list' : prefsOn ? 'prefs' : 'set'); } catch (e) { /* */ }
   }
+  // The Playlist tab shows the list for the current mode. Chord drills have none, so say so.
+  function syncPlNone() {
+    const none = $('plNone'); if (!none) return;
+    const listOn = $('selectCol').classList.contains('spl-on');
+    const card = st.mode === 'chords' ? $('chordInvCard') : null;
+    const empty = listOn && st.mode === 'chords' && !!card && card.hidden;
+    none.hidden = !empty;
+    if (empty) none.textContent = 'This chord view has no playlist. Choose a single chord under Settings to list its inversions here.';
+  }
+  if ($('chordInvCard') && window.MutationObserver) new MutationObserver(syncPlNone).observe($('chordInvCard'), { attributes: true, attributeFilter: ['hidden'] });
+  // choosing something on the Practise tab moves straight to its playlist
+  $('modeSeg').addEventListener('click', (e) => { if (e.target.closest('button')) tab(true); });
   $('splTabSet').addEventListener('click', () => tab(false));
   $('splTabList').addEventListener('click', () => tab(true));
   if ($('splTabPrefs')) $('splTabPrefs').addEventListener('click', () => tab('prefs'));
@@ -730,6 +744,7 @@
   // The list fills itself from the scale you pick, so the old add/preset controls are unused. Ids are kept.
   ['splAdd', 'splAddHow', 'splPreset', 'splAddHere', 'splAddHowHere'].forEach((id) => { const n = $(id); if (n) n.hidden = true; });
   document.querySelectorAll('.spl-top, .spl-add-row').forEach((n) => { n.hidden = true; });
+  document.body.classList.add('spl-noadd');
 
   const afterUi = (fn) => () => setTimeout(fn, 0);
   if ($('scaleSel')) $('scaleSel').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
@@ -750,7 +765,7 @@
     items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
-    tab, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
+    tab, syncPlNone, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
   };
 })();

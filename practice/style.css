@@ -1719,7 +1719,7 @@ body.sleeve-a3 .select-col .settings-lead {
   line-height: 1.35;
   color: var(--mist);
 }
-.select-col.spl-prefs > :not(.spl-tabs):not(#settingsBlock) { display: none !important; }
+/* v15: which children show on each tab is set at the end of this file */
 
 /* ---- smaller sections: one-line headers (label + current value) ---- */
 body.sleeve-a3 .select-col details.acc { padding-top: .3rem; border-top: 0; }
@@ -2781,7 +2781,7 @@ body.sleeve-a3 .cover59 .kw-ring { flex: 0 0 auto; width: 24.75cqw; height: 24.7
 .spl-tab+.spl-tab{border-left:1px solid var(--rule)}
 .spl-tab.on{background:#6FC9D2;color:var(--black)}
 .spl-count{font-weight:400;letter-spacing:.04em}
-.select-col.spl-on > :not(.spl-tabs):not(#splPanel){display:none!important}
+/* v15: see end of file */
 .spl-panel{display:flex;flex-direction:column;gap:.5rem;min-height:0;flex:1 1 auto}
 .spl-panel .spl-pick{order:0;flex:0 0 auto}
 .spl-panel #splList,.spl-panel .spl-empty{order:1}
@@ -3508,3 +3508,64 @@ body.sleeve-a3[data-mode="longtones"] .c-wheel .why-btn.kw-why { display: none !
 #splAddHere[hidden], #splAddHowHere[hidden] { display: none !important; }
 .spl-dirlab { font: 700 .68rem/1.2 var(--narrow); color: #9ad4da; letter-spacing: .04em; white-space: nowrap; }
 .spl-follow { width: auto !important; padding: .12rem .4rem; font-size: .68rem; }
+
+/* ================= v15: Practise = five big choices; Playlist = the list for that choice; Settings = its options ================= */
+/* Practise tab: only the picker */
+.select-col:not(.spl-on):not(.spl-prefs) > :not(.spl-tabs):not(.mode-ctl) { display: none !important; }
+/* Playlist tab: the list for the current mode, nothing else */
+.select-col.spl-on > :not(.spl-tabs):not(#splPanel):not(.pl-list):not(#plNone) { display: none !important; }
+body:not([data-mode="scales"]) .select-col #splPanel,
+body:not([data-mode="chords"]) .select-col #chordInvCard,
+body:not([data-mode="prog"]) .select-col #progListCard,
+body:not([data-mode="longtones"]) .select-col #ltListCard { display: none !important; }
+body:not([data-mode="scales"]) #splCount { display: none; }
+/* Settings tab: the options of the current mode, then the general settings */
+.select-col.spl-prefs > :not(.spl-tabs):not(#settingsBlock):not(.mode-card):not(#settingsFor) { display: none !important; }
+body.sleeve-a3 .select-col #settingsFor { order: 2; }
+.pm-setfor { margin: .15rem 0 0; font: 700 .68rem/1.1 var(--narrow); letter-spacing: .14em; text-transform: uppercase; color: #6FC9D2; }
+.pm-gen { margin: .1rem 0 .3rem; font: 700 .64rem/1.1 var(--narrow); letter-spacing: .14em; text-transform: uppercase; color: var(--mist); }
+.pm-note { margin: .15rem 0 0; font-size: .72rem; line-height: 1.35; color: var(--mist); }
+.pm-none { margin: .5rem 0; padding: 0 .2rem; font-size: .82rem; line-height: 1.4; color: var(--mist); }
+/* the old add controls stay in the page (ids kept) but are never shown */
+#splAdd, #splAddHow, #splPreset, #splAddHere, #splAddHowHere, .spl-add-row, .spl-top { display: none !important; }
+/* Scales = straight scale, so the pattern menu only shows under Patterns */
+body[data-kind="scales"] .pattern-ctl { display: none !important; }
+/* the picker: large choices, one plain line under each. Built to take more rows (Improvisation, Rhythm) later. */
+body.sleeve-a3 .select-col .practise-label { display: none; }
+body.sleeve-a3 .select-col #modeSeg,
+body.sleeve-a3 .select-col #modeSeg.cat-seg { grid-template-columns: 1fr; gap: 6px; }
+body.sleeve-a3 .select-col #modeSeg > button {
+  flex-direction: column; align-items: flex-start; justify-content: center; gap: .18rem;
+  text-align: left; text-transform: none; letter-spacing: 0; min-height: 3.4rem; padding: .5rem .7rem;
+  border-width: 1.5px; cursor: pointer;
+}
+body.sleeve-a3 .select-col #modeSeg > button .pm-t { font: 700 1.02rem/1.1 var(--narrow); letter-spacing: .1em; text-transform: uppercase; }
+body.sleeve-a3 .select-col #modeSeg > button .pm-d { font: 400 .72rem/1.25 var(--sans); letter-spacing: 0; text-transform: none; opacity: .8; }
+body.sleeve-a3 .select-col #modeSeg > button:hover:not(.on) { background: #fff; }
+body.sleeve-a3 .select-col #modeSeg > button.on .pm-d { opacity: .9; }
+@media (max-height: 640px) {
+  body.sleeve-a3 .select-col #modeSeg, body.sleeve-a3 .select-col #modeSeg.cat-seg { grid-template-columns: 1fr 1fr; }
+  body.sleeve-a3 .select-col #modeSeg > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* Playlist tab for the other modes fills the panel like the scale list does */
+.select-col.spl-on > .pl-list { flex: 1 1 auto; min-height: 0; }
+/* Sound: Long tones or Overtones */
+.lt-kind { display: flex; width: 100%; margin: 0 0 .35rem; }
+.lt-kind button { flex: 1 1 0; font: 700 .72rem/1 var(--narrow); letter-spacing: .08em; text-transform: uppercase; padding: .45rem .3rem; }
+body[data-lt-kind="over"] .lt-long-only { display: none !important; }
+body:not([data-lt-kind="over"]) .lt-over-only { display: none !important; }
+.lt-ovtip { margin: 0; font: .8rem/1.35 var(--serif); color: var(--fg); }
+.lt-ovtip b { color: #6FC9D2; }
+.lt-bar-lab { font: 700 11px var(--narrow); letter-spacing: .04em; fill: #2a2925; }
+
+/* Sound / chords / progressions playlists now stand alone on the Playlist tab: let the list use the room */
+body.sleeve-a3[data-mode="longtones"] .select-col.spl-on > #ltListCard:not([hidden]),
+body.sleeve-a3[data-mode="chords"] .select-col.spl-on > #chordInvCard:not([hidden]),
+body.sleeve-a3[data-mode="prog"] .select-col.spl-on > #progListCard:not([hidden]) { display: flex !important; flex-direction: column; flex: 1 1 auto !important; min-height: 0; overflow: hidden !important; margin: 0; }
+body.sleeve-a3 .select-col.spl-on > .pl-list .list.sec-list { max-height: none !important; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.lt-ovtip { color: #2a2925; }
+.lt-ovtip b { color: #1F7F86; }
+
+.lt-ovtip { font-size: .74rem; line-height: 1.3; }
+body[data-lt-kind="over"] .lt-tr { min-height: 34px; }
+body[data-lt-kind="over"] .lt-tr canvas { min-height: 26px; }

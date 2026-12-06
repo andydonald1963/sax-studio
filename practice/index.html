@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -15,8 +15,8 @@
 
 <aside class="select-col" id="selectCol" aria-label="Key, pattern and settings">
     <div class="spl-tabs" role="tablist" aria-label="Side panel">
-      <button type="button" role="tab" id="splTabSet" class="spl-tab on" aria-selected="true" title="Choose what to practise: scales and patterns, chords, progressions or long tones">Practise</button>
-      <button type="button" role="tab" id="splTabList" class="spl-tab" aria-selected="false" title="The scale you’ve chosen: its keys, like the sections of a song. Play through keys fills this list in play order. Play runs just that scale.">Scale chosen <span id="splCount" class="spl-count"></span></button>
+      <button type="button" role="tab" id="splTabSet" class="spl-tab on" aria-selected="true" title="Choose what to practise: Scales, Patterns, Chords, Sound or Progressions">Practise</button>
+      <button type="button" role="tab" id="splTabList" class="spl-tab" aria-selected="false" title="The playlist for what you are practising: one row per key, inversion, line of a tune or note. Tick the rows you want, then press Play.">Playlist <span id="splCount" class="spl-count"></span></button>
       <button type="button" role="tab" id="splTabPrefs" class="spl-tab" aria-selected="false" title="Drums, metronome, sound, the stave, keyboard help and credits">Settings</button>
     </div>
     <section class="spl-panel" id="splPanel" hidden aria-label="Scales">
@@ -46,15 +46,16 @@
     </section>
     <div class="ctl mode-ctl" id="practiseChoice">
       <span class="ctl-label practise-label">What to practise</span>
-      <div class="seg mode-seg cat-seg" id="modeSeg">
-        <button type="button" title="Practise scales and patterns in any key" data-v="scales" class="on">Scales &amp; Patterns</button>
-        <button type="button" title="Study one chord and its inversions" data-v="chords">Chords</button>
-        <button type="button" title="Play along with chord progressions" data-v="prog">Progressions</button>
-        <button type="button" title="Long tones: hold each note for a set time, with an optional drone and a pitch and volume trace" data-v="longtones">Long tones</button>
+      <div class="seg mode-seg cat-seg" id="modeSeg" role="group" aria-label="What to practise">
+        <button type="button" title="Straight scales in any key, up and back down" data-v="scales" class="on"><span class="pm-t">Scales</span><span class="pm-d">Straight scales in any key, up and back down.</span></button>
+        <button type="button" title="Scales played as thirds, fours, fives, bebop cells and more" data-v="patterns"><span class="pm-t">Patterns</span><span class="pm-d">Scales played as thirds, groups, bebop and more.</span></button>
+        <button type="button" title="Study one chord and its inversions" data-v="chords"><span class="pm-t">Chords</span><span class="pm-d">Chord tones and inversions, one chord at a time.</span></button>
+        <button type="button" title="Long tones and overtones: hold each note, with a drone and a pitch trace" data-v="longtones"><span class="pm-t">Sound</span><span class="pm-d">Long tones and overtones for a full, steady tone.</span></button>
+        <button type="button" title="Play along with chord progressions" data-v="prog"><span class="pm-t">Progressions</span><span class="pm-d">Play along with ii–V–I, blues and more.</span></button>
       </div>
     </div>
 
-    <section class="card scalebar" id="scalesCard" aria-label="Key and scale">
+    <section class="card scalebar mode-card" id="scalesCard" aria-label="Key and scale">
       <div class="ctl">
         <label for="scaleSel" title="Every scale in one list: major and its modes, minor, blues and pentatonic, and the symmetric scales">Scale</label>
         <select id="scaleSel" title="Every scale in one list: major and its modes, minor, blues and pentatonic, and the symmetric scales"></select>
@@ -78,7 +79,7 @@
           <button data-v="wh">Whole-half</button>
         </div>
       </div>
-      <div class="ctl scale-only" hidden>
+      <div class="ctl scale-only pattern-ctl" hidden>
         <label for="patternSel">Pattern</label>
         <select id="patternSel" class="mini" title="Practice patterns by style; choosing one suggests a rhythm and drum groove (you can change them)"></select>
       </div>
@@ -94,6 +95,7 @@
         <label class="switch" title="Play up to the top note and back down again"><input type="checkbox" id="upDown" checked title="Play up to the top note and back down again"> <span>Up and back down</span></label>
         <label class="switch" title="Extend the scale up to written C7 (altissimo)"><input type="checkbox" id="altissimo" title="Extend the scale up to written C7 (altissimo)"> <span>Altissimo</span></label>
       </div>
+      <p class="pm-note" id="orderNote">The order the keys play in follows the Order buttons under the key wheel; tick or untick keys on the Playlist tab.</p>
       <div class="key-readout" id="keyReadout"></div>
       <div class="spl-add-row">
         <button type="button" id="splAddHere" class="pill spl-add-here" title="Save this scale and pattern as its own scale, so you can practise it on its own (it is not stacked under the others)">＋ Add this scale</button>
@@ -101,36 +103,29 @@
       </div>
     </section>
 
-    <section class="card lt-card" id="ltCard" hidden aria-label="Long tones settings">
-      <h2 class="spl-h">Long tones</h2>
+    <section class="card lt-card mode-card" id="ltCard" hidden aria-label="Long tones settings">
+      <h2 class="spl-h" id="ltCardTitle">Long tones</h2>
       <p class="lt-lead" id="ltLead">Hold each note, rest, then move on. The timer and drone work anywhere. Pitch and volume traces use the microphone, which needs a secure page (https or localhost), not a file opened directly.</p>
-      <div class="ctl"><label for="ltCount" title="How many notes to play in the sequence">Notes</label>
+      <div class="ctl lt-long-only"><label for="ltCount" title="How many notes to play in the sequence">Notes</label>
         <input id="ltCount" type="number" min="1" max="24" value="8" title="How many notes to play in the sequence (1–24)"></div>
-      <div class="ctl"><label for="ltSeq" title="How the notes are chosen">Sequence</label>
-        <select id="ltSeq" title="Chromatic up or down from a start note, the scale chosen under Scales &amp; Patterns, or a list you type (written tenor pitch names, for example C4 D4 E4)">
+      <div class="ctl lt-long-only"><label for="ltSeq" title="How the notes are chosen">Sequence</label>
+        <select id="ltSeq" title="Chromatic up or down from a start note, the scale chosen on the Scales or Patterns settings, or a list you type (written tenor pitch names, for example C4 D4 E4)">
           <option value="chrom-up">Chromatic up from a start note</option>
           <option value="chrom-down">Chromatic down from a start note</option>
           <option value="scale">The current scale, going up</option>
           <option value="custom">A list I type</option>
         </select></div>
-      <div class="ctl" id="ltStartRow"><label for="ltStart" title="First note of the sequence, written for tenor sax">Start note</label>
+      <div class="ctl lt-long-only" id="ltStartRow"><label for="ltStart" title="First note of the sequence, written for tenor sax">Start note</label>
         <select id="ltStart" title="First note of the sequence, written for tenor sax (B♭ pitch)"></select></div>
-      <div class="ctl" id="ltCustomRow" hidden><label for="ltCustom" title="Written tenor note names, separated by spaces or commas">Note list</label>
+      <div class="ctl lt-long-only" id="ltCustomRow" hidden><label for="ltCustom" title="Written tenor note names, separated by spaces or commas">Note list</label>
         <input id="ltCustom" type="text" placeholder="C4 D4 E4 F4" title="Written tenor note names (for example C4, E♭4, F#4), separated by spaces or commas"></div>
+      <div class="ctl lt-over-only" id="ltPartRow"><label for="ltPartials" title="How many harmonics to play on each fingered note: 1 is the note you finger, 2 the octave, 3 the octave and a fifth, and so on">Partials</label>
+        <select id="ltPartials" title="How many harmonics to play on each fingered note">
+          <option value="3">1 to 3 (note, octave, twelfth)</option>
+          <option value="4">1 to 4 (adds the double octave)</option>
+          <option value="5" selected>1 to 5 (adds the major 17th)</option>
+        </select></div>
       <p class="lt-preview" id="ltPreview" title="The notes this exercise will play"></p>
-      <section class="card sec-card" id="ltListCard" hidden aria-label="Long tones list">
-      <div class="card-top">
-        <h2 class="card-h" id="ltBoardTitle">Notes</h2>
-        <div class="sec-add">
-          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
-            <span>Repeats</span>
-            <select id="ltGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
-          </label>
-          <button type="button" id="ltPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
-        </div>
-      </div>
-      <ol id="ltList" class="list sec-list" aria-label="Long-tone notes: click a row to select it"></ol>
-    </section>
       <div class="ctl"><label for="ltHold" title="How long to hold each note">Hold</label>
         <input id="ltHold" type="range" min="4" max="30" step="1" value="8" title="How long to hold each note, in seconds (4–30)">
         <span id="ltHoldN" class="lt-n">8 s</span></div>
@@ -154,13 +149,28 @@
         <select id="ltDb" title="The shaded band on the volume trace: how many decibels either side of the target counts as steady">
           <option value="2">±2 dB</option><option value="3" selected>±3 dB</option><option value="5">±5 dB</option><option value="8">±8 dB</option>
         </select></div>
-      <button type="button" id="ltAddList" class="pill" title="Add this long-tones exercise to the Scale play list, with one row per note">＋ Add to scale play list</button>
+      <button type="button" id="ltAddList" class="pill lt-long-only" title="Add this long-tones exercise to the Scale play list, with one row per note">＋ Add to scale play list</button>
+    </section>
+
+      <section class="card sec-card pl-list" id="ltListCard" hidden aria-label="Long tones list">
+      <div class="seg lt-kind" id="ltKindSeg" role="group" aria-label="Sound exercise"><button type="button" data-v="long" class="on" title="Hold each note steadily, with a drone and a pitch trace">Long tones</button><button type="button" data-v="over" title="Fingered low note, then the harmonics above it: octave, twelfth and so on">Overtones</button></div>
+      <div class="card-top">
+        <h2 class="card-h" id="ltBoardTitle">Notes</h2>
+        <div class="sec-add">
+          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+            <span>Repeats</span>
+            <select id="ltGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
+          </label>
+          <button type="button" id="ltPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
+        </div>
+      </div>
+      <ol id="ltList" class="list sec-list" aria-label="Long-tone notes: click a row to select it"></ol>
     </section>
 
 
 
 
-    <section class="card scalebar" id="chordsCard" aria-label="Chords" hidden>
+    <section class="card scalebar mode-card" id="chordsCard" aria-label="Chords" hidden>
       <div class="ctl"><label for="drillSel" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">Chord-tone drill</label><select id="drillSel" class="mini" title="Practise chord tones the way jazz players learn them: pick a drill, or Off for a single chord">
         <option value="" title="Practise the chord from the inversions list, or as the inversion matrix — pick a row to see it on the stave, and loop it like a section in Transcribe">Off · inversions list</option>
         <option value="diat" title="A 7th arpeggio on every note of the major scale: Imaj7, ii m7, iii m7, IVmaj7, V7, vi m7, viiø7">Major scale 7th arpeggios</option>
@@ -189,7 +199,7 @@
       <div class="key-readout" id="chordReadout"></div>
     </section>
 
-    <section class="card sec-card" id="chordInvCard" hidden aria-label="Inversions list">
+    <section class="card sec-card pl-list" id="chordInvCard" hidden aria-label="Inversions list">
       <div class="card-top">
         <h2 class="card-h" id="chordBoardTitle">Inversions</h2>
         <button type="button" class="key-chords-btn key-chords-side" id="keyChordsSideBtn" title="The seven chords that belong to the key you have chosen, written for tenor">Chords in this key</button>
@@ -213,22 +223,9 @@
       <ol id="chordList" class="list sec-list" aria-label="Inversions: click a row to see it on the stave"></ol>
     </section>
 
-    <section class="card scalebar" id="progCard" aria-label="Chord progressions" hidden>
+    <section class="card scalebar mode-card" id="progCard" aria-label="Chord progressions" hidden>
       <div class="ctl"><label for="progSel" title="Choose a chord progression to practise over">Progression</label><select id="progSel" class="mini" title="Choose a chord progression to practise over"></select></div>
       <div class="ctl"><label for="progKey" title="Key of the progression, written for tenor sax">Key (written)</label><select id="progKey" class="mini" title="Key of the progression, written for tenor sax"></select></div>
-      <section class="card sec-card" id="progListCard" hidden aria-label="Progression lines list">
-      <div class="card-top">
-        <h2 class="card-h" id="progBoardTitle">Lines of the tune</h2>
-        <div class="sec-add">
-          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
-            <span>Repeats</span>
-            <select id="progGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
-          </label>
-          <button type="button" id="progPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
-        </div>
-      </div>
-      <ol id="progList" class="list sec-list" aria-label="Lines of the tune: click a row to see it on the stave"></ol>
-    </section>
       <div class="ctl"><label for="compSel" title="How the piano plays the chords">Piano comping</label>
         <select id="compSel" class="mini" title="How the piano plays the chords">
           <option value="auto" selected>Auto (follows the drums)</option>
@@ -258,10 +255,27 @@
       <div class="key-readout" id="progReadout"></div>
     </section>
 
+      <section class="card sec-card pl-list" id="progListCard" hidden aria-label="Progression lines list">
+      <div class="card-top">
+        <h2 class="card-h" id="progBoardTitle">Lines of the tune</h2>
+        <div class="sec-add">
+          <label class="ch-greps" title="Set every row to this many repeats. This is an override: it updates each row’s own setting.">
+            <span>Repeats</span>
+            <select id="progGroupReps" class="reps" aria-label="Repeats for every row" title="Set every row to this many repeats. This is an override: it updates each row’s own setting."><option value="1" selected>×1</option><option value="2">×2</option><option value="3">×3</option><option value="4">×4</option><option value="5">×5</option><option value="6">×6</option><option value="7">×7</option><option value="8">×8</option></select>
+          </label>
+          <button type="button" id="progPlayAll" class="btn btn-small btn-red" data-label="Play all" title="Play the ticked rows in order, each the set number of times (Space does the same).">▶ Play all</button>
+        </div>
+      </div>
+      <ol id="progList" class="list sec-list" aria-label="Lines of the tune: click a row to see it on the stave"></ol>
+    </section>
 
 
 
+
+    <p class="spl-empty pm-none" id="plNone" hidden></p>
+    <p class="pm-setfor" id="settingsFor"></p>
     <section class="settings-block" id="settingsBlock" hidden aria-label="Settings">
+    <h3 class="pm-gen">All modes</h3>
       <p class="settings-lead">Sound and extras — these apply to whatever you practise.</p>
     <details class="acc acc-drums">
       <summary><span class="acc-label">Drums</span><span class="acc-val" data-acc="acc-drums"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
@@ -546,6 +560,7 @@
         <button type="button" id="ltGo" class="action lt-go" title="Start or stop the long-tones exercise (Space does the same)">▶ Start</button>
         <button type="button" class="why-btn" id="ltWhyBtn" title="Why long tones help, and how to practise them on tenor.">Why?</button>
         <p class="lt-score" id="ltScore">Press Start, then hold the written note you see. After each hold you’ll get a short report on pitch and volume.</p>
+        <p class="lt-ovtip" id="ltOvTip" hidden></p>
         <p class="lt-mic" id="ltMic" hidden></p>
       </div>
     </div>
@@ -676,9 +691,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js"></script>
-<script src="scale-playlist.js"></script>
-<script src="longtones.js"></script>
+<script src="app.js?v=15"></script>
+<script src="scale-playlist.js?v=15"></script>
+<script src="longtones.js?v=15"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -695,12 +710,12 @@
     <ul>
       <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, <b>5-note groups</b> (1–2–3–4–5 from each degree), and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
       <li><b>Tempo</b>, <b>Rhythm</b>, <b>Count-in</b> and <b>Metronome</b> sit above the stave. <b>Repeat</b> plays once, repeats the exercise or loops it continuously.</li>
-      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). The <b>Scale chosen</b> tab already lists every key of the scale you picked, in that same Order, all ticked (untick any you want to skip). There is a <b>1-bar pause</b> between keys by default, and <b>Hold last note</b> holds the final note of each key to the end of the bar.</li>
+      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). The <b>Playlist</b> tab already lists every key of the scale you picked, in that same Order, all ticked (untick any you want to skip). There is a <b>1-bar pause</b> between keys by default, and <b>Hold last note</b> holds the final note of each key to the end of the bar.</li>
       <li>To loop a tricky bit: <b>Set loop start</b>, click a note on the stave, then <b>Set loop end</b> and click another.</li>
     </ul>
     <h3>Scale play list</h3>
     <ul>
-      <li>On the <b>Scale chosen</b> tab, pick a scale from the <b>Scale</b> menu: all of its keys (twelve for major, minor and the modes) are listed at once, ticked, in the wheel’s current Order (Fifths, Fourths or Chromatic). Change the scale and the list updates in place; your ticks are kept for the same roots. The F♯/G♭ key is labelled with both names, as on the wheel. A <b>Random</b> button on the list shuffles the keys if you want a mixed order.</li>
+      <li>On the <b>Playlist</b> tab (Scales or Patterns), pick a scale from the <b>Scale</b> menu: all of its keys (twelve for major, minor and the modes) are listed at once, ticked, in the wheel’s current Order (Fifths, Fourths or Chromatic). Change the scale and the list updates in place; your ticks are kept for the same roots. The F♯/G♭ key is labelled with both names, as on the wheel. A <b>Random</b> button on the list shuffles the keys if you want a mixed order.</li>
       <li>Each group has a header (scale, pattern, tempo, how many times to play each key, and the direction) and <b>one row per key</b>. Untick a key to skip it; the header box ticks or unticks the whole group. Drag a key (or use <b>↑ ↓</b>) to change the order inside the group; drag a header to move the whole group. Changing the direction (4ths / 5ths / chromatic / random) re-orders the keys — you’ll be asked first if you have already dragged them. Random has a <b>reshuffle</b> button and an option to shuffle again each time the list loops.</li>
       <li><b>▶ Play list</b> plays the ticked keys in the order shown (a count-in before each new key); the key playing is lit. <b>◀ Prev</b> / <b>Next ▶</b> step one key; <b>Loop list</b> starts again at the end. Space or ■ stops.</li>
       <li>The list is kept in this browser; <b>Export</b> / <b>Import</b> save it as a small .json file. Older lists that used “N keys round the cycle” on one row are opened as groups automatically.</li>
@@ -751,18 +766,18 @@
 <script>
 window.__helpOfferKey = 'sax-studio:tour-offered';
 window.__helpSteps = [
-  { el: () => document.getElementById('modeSeg'), t: 'What to practise', x: 'Scales & patterns, Chords, Progressions or Long tones. Drums, sound and the stave live under Settings. Switch to Transcribe in the top bar to work on a recording.' },
+  { el: () => document.getElementById('modeSeg'), t: 'What to practise', x: 'Pick Scales, Patterns, Chords, Sound or Progressions. The side panel then jumps to that playlist. Scale type, key, pattern and the other options for what you picked are under Settings. Switch between them any time.' },
   { el: () => document.getElementById('scalesCard'), t: 'Scale, key and pattern', x: 'Pick the scale, the key (written for tenor) and a pattern. ＋ Add to scale play list keeps this set-up in your list.' },
   { el: () => document.getElementById('tempo').closest('.ctl') || document.getElementById('tempo'), t: 'Tempo and feel', x: 'Tempo, rhythm, count-in, metronome and Play through keys live here, above the stave.' },
   { el: () => document.getElementById('playBtn'), t: 'Play', x: 'Plays what is on the stave, lighting each note (Space does the same).' },
-  { el: () => document.getElementById('splTabList'), t: 'Scale chosen', x: 'The scale you’ve chosen, with one row per key. Play through keys fills this list in play order. Tick the keys you want, drag to reorder, or choose 4ths, 5ths, chromatic or random, then play them in order.' },
+  { el: () => document.getElementById('splTabList'), t: 'Playlist', x: 'One row per key, inversion, line of the tune or note. Tick the ones to play, drag or use the arrows to reorder, then press Play.' },
   { el: () => document.querySelector('#modeSeg [data-v="longtones"]'), t: 'Long tones', x: 'Hold each note for a set time, with a countdown ring, an optional drone, and — when the microphone is available — a pitch and volume trace plus a short steadiness report.' },
   { el: () => document.getElementById('modeSeg'), t: 'Practice log', x: 'Whatever you play to the end is logged automatically. Open the Log tab in the top bar to see days, weekly totals and your notes.' },
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js"></script>
-<script src="bridge.js"></script>
+<script src="help.js?v=15"></script>
+<script src="bridge.js?v=15"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
