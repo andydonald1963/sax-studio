@@ -47,6 +47,7 @@
     digital:    { group: 'Bebop', label: '1-2-3-5 digital pattern', cell: [0, 1, 2, 4], rhythm: 'swing', drums: 'swing', title: 'The classic digital cell from each step of the scale: 1–2–3–5, 2–3–4–6 …' },
     digitalDown:{ group: 'Bebop', label: '5-3-2-1 digital pattern', cell: [4, 2, 1, 0], rhythm: 'swing', drums: 'swing', title: 'The same cell coming down: 5–3–2–1, then from the next step 6–4–3–2 …' },
     fours:      { group: 'Bebop', label: '1-2-3-4 groups (sequenced in 4s)', cell: [0, 1, 2, 3], rhythm: 'swing', drums: 'swing' },
+    fives:      { group: 'Bebop', label: '5-note groups', cell: [0, 1, 2, 3, 4], rhythm: 'quavers', title: 'Five notes up from each scale degree in turn: 1–2–3–4–5, then 2–3–4–5–6, and so on, up to the top of the range, ending on the tonic. With Up and down on, the same groups come back down as a mirror image.' },
     enclosure:  { group: 'Bebop', label: 'Enclosures (scale note above, chromatic below, target)', cell: [1, [0, -1], 0], mirror: false, rhythm: 'triplets', drums: 'swing' },
     bebop8:     { group: 'Bebop', label: 'Bebop scale 8-note runs (chord tones on the beat)', scale: 'bebop', cell: [0, 1, 2, 3, 4, 5, 6, 7], step: 4, rhythm: 'swing', drums: 'swing' },
     arp1353:    { group: 'Swing / Standard', label: '1-3-5-3 arpeggio pattern', cell: [0, 2, 4, 2], chordal: true, rhythm: 'swing', drums: 'swing' },
@@ -1457,11 +1458,13 @@
     document.dispatchEvent(new CustomEvent('sax:play', { detail: wheelScaleInfo() }));
   }
   // ---- Play through keys ----
-  // The keys after the selected one, following the key wheel's Order (fifths: C G D …; chromatic: C D♭ D …),
+  // The keys after the selected one, following the key wheel's Order and direction
+  // (fifths + sharps: C G D …; fourths / adding flats: C F B♭ …; chromatic: C D♭ D …),
   // same scale type; for enharmonic pairs the spelling with fewer sharps or flats (a tie goes to sharps).
   let thruHome = null;
   const LETTER_FIFTHS = [0, 2, 4, -1, 1, 3, 5];
-  // Adding sharps = clockwise round the wheel (C G D …, or up in semitones); adding flats = anticlockwise (C F B♭ …)
+  // Musical step: adding sharps is +7 (or +1 chromatic); adding flats is the other way.
+  // Clockwise on the wheel matches sharps in Fifths/Chromatic, and flats in Fourths.
   const wheelStep = () => ((window.__keyWheel && window.__keyWheel.order() === 'chrom') ? 1 : 7) * (state.thruDir === 'flats' ? -1 : 1);
   const thruPosPc = (n) => mod(wheelStep() * (n - 1), 12);           // the major key at wheel position n (1 = C at the top)
   // the Key-menu entry for a scale type and root; enharmonic pairs take the spelling with fewer sharps or flats (tie: sharps)
@@ -1804,7 +1807,16 @@
     state.thruKeys = mod(+e.target.value - +$('thruFrom').value, 12) + 1; saveThru();
     syncThru({ jump: true }); refreshAll();
   });
-  $('kwOrderSeg').addEventListener('click', () => setTimeout(() => syncThru({ jump: true }), 0));
+  $('kwOrderSeg').addEventListener('click', () => setTimeout(() => {
+    // Clockwise on the newly chosen wheel is the natural play-through direction.
+    const o = window.__keyWheel && window.__keyWheel.order();
+    const dir = o === 'fourths' ? 'flats' : 'sharps';
+    if (state.thruDir !== dir) {
+      state.thruDir = dir;
+      try { localStorage.setItem('saxStudio.thruDir', state.thruDir); } catch (err) { /* storage blocked */ }
+    }
+    syncThru({ jump: true });
+  }, 0));
   try { if (localStorage.getItem('saxStudio.thruDir') === 'flats') state.thruDir = 'flats'; } catch (e) { /* storage blocked */ }
   $('thruDir').addEventListener('change', (e) => {
     stopPlayback();
@@ -2667,6 +2679,7 @@
       + '<p>Improvising is mostly choosing notes that fit the chord that is sounding. If you know the scale that matches the chord, and you can start it from any degree, you have a path through the changes. Patterns teach you to leave the root and still land on chord tones (the 1st, 3rd, 5th and 7th).</p>'
       + chordScaleTableHTML()
       + '<p>The key wheel follows the same idea: jazz tunes often move in 4ths (adding flats: C, F, B♭…). A ii–V–I is three steps that way around the circle. Press <b>Why?</b> on the wheel for more on that.</p>'
+      + '<p><b>5-note groups</b> (1–2–3–4–5, then from the 2nd degree, and so on) train your fingers to start on every degree of the scale, not only the root. It is a common jazz building block: a short, singable run you can aim so that it lands on a chord tone.</p>'
       + '<h3>How to practise</h3>'
       + '<ul class="tip-list">'
       + '<li>Start slowly with a metronome, one key, until the notes are even and in time. Then nudge the tempo up a little. Speed that is not steady is just a blur.</li>'
@@ -2698,12 +2711,13 @@
     return '<h2 id="phTitle">The circle of fifths</h2>'
       + '<p class="ch-lead">This wheel is the circle of fifths. The outer ring is major keys; the inner ring is their relative minors (the same key signature, starting a 6th up — C major and A minor share a ring position).</p>'
       + '<h3>What the two directions mean</h3>'
-      + '<p>Clockwise, each key adds a sharp: C, G, D, A… (up a 5th). Anticlockwise, each key adds a flat: C, F, B♭, E♭… (up a 4th, or down a 5th). That anticlockwise path is the <b>cycle of 4ths</b>, and it is the way jazz tunes usually move.</p>'
+      + '<p>On the usual circle of fifths, clockwise each key adds a sharp: C, G, D, A… (up a 5th). Anticlockwise, each key adds a flat: C, F, B♭, E♭… (up a 4th, or down a 5th). That path — the <b>cycle of 4ths</b> — is the way jazz tunes usually move.</p>'
+      + '<p>The <b>Order</b> buttons rearrange the same twelve keys. <b>Fifths</b> is the usual circle (clockwise adds a sharp). <b>Fourths</b> turns the wheel the other way, so clockwise adds a flat (C, F, B♭, E♭…). Jazz tunes often move in fourths: a ii–V–I is three steps that way (in written C: D minor, G7, C). <b>Chromatic</b> puts the keys up a semitone at a time.</p>'
       + '<h3>Why this helps your improvising</h3>'
-      + '<p>A ii–V–I is three steps anticlockwise around the circle: in written C, that is D minor, G7, C. The next key in a modulation is often a 4th up as well (C to F, F to B♭). If you practise scales and patterns <b>adding flats</b> on this wheel, you are practising in the order tunes actually go, not only in an alphabetical list of keys.</p>'
+      + '<p>A ii–V–I is three steps around the cycle of 4ths: in written C, that is D minor, G7, C. The next key in a modulation is often a 4th up as well (C to F, F to B♭). If you set Order to <b>Fourths</b> (or choose <b>Adding flats</b>) and practise scales and patterns that way, you are practising in the order tunes actually go, not only in an alphabetical list of keys.</p>'
       + '<h3>How to practise</h3>'
       + '<ul class="tip-list">'
-      + '<li>Pick a scale or pattern, then use <b>Play through keys</b> adding flats (C, F, B♭…). Start with a short range, then widen it.</li>'
+      + '<li>Pick a scale or pattern, set Order to <b>Fourths</b> (or <b>Adding flats</b>), then use <b>Play through keys</b> (C, F, B♭…). Start with a short range, then widen it.</li>'
       + '<li>At each key, name the ii–V–I (and, if you like, the I–vi–ii–V turnaround) before you play. Click a key on the wheel to jump there.</li>'
       + '<li>In Progressions, change the written key and watch the wheel: you are still looking at the same circle, just from a different starting point.</li>'
       + '</ul>'

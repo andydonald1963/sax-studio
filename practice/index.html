@@ -382,9 +382,10 @@
   <div class="c-wheel tools-scale">
       <div class="key-wheel tools-scale" id="keyWheel">
           <div class="kw-ring" id="kwRing" title="Key wheel: outer ring = major keys, inner ring = their relative minors. Click one to practise in that key (the Key menu follows)"></div>
-          <div class="kw-foot"><span class="kw-foot-k">Order:</span><div class="seg kw-order" id="kwOrderSeg" title="How the twelve keys are arranged round the wheel">
-            <button type="button" data-v="fifths" class="on" title="Circle of fifths: clockwise from C each key adds a sharp (C, G, D, A …); anticlockwise each adds a flat (C, F, B♭, E♭ …)">Fifths</button>
-            <button type="button" data-v="chrom" title="Chromatic: the major keys go up a semitone at a time clockwise (C, D♭, D …), each with its relative minor inside">Chromatic</button>
+          <div class="kw-foot"><span class="kw-foot-k">Order:</span><div class="seg kw-order" id="kwOrderSeg" title="How the twelve keys are arranged round the wheel: fifths (clockwise adds a sharp), fourths (clockwise adds a flat), or chromatic (clockwise up a semitone)">
+            <button type="button" id="kwOrderFifths" data-v="fifths" class="on" title="Circle of fifths: clockwise from C each key adds a sharp (C, G, D, A …); anticlockwise each adds a flat (C, F, B♭, E♭ …)">Fifths</button>
+            <button type="button" id="kwOrderFourths" data-v="fourths" title="Circle of fourths: clockwise from C each key adds a flat (C, F, B♭, E♭ …); anticlockwise each adds a sharp (C, G, D, A …). Jazz tunes often move this way, as in a ii–V–I.">Fourths</button>
+            <button type="button" id="kwOrderChrom" data-v="chrom" title="Chromatic: the major keys go up a semitone at a time clockwise (C, D♭, D …), each with its relative minor inside">Chromatic</button>
           </div>
           <span class="kw-hint" id="kwHint" aria-hidden="true">↻ adds a ♯</span></div>
           <div class="kw-playcap" id="kwPlayCap" hidden title="While the exercise plays, the wheel shows all 12 notes in chromatic order like a tuner: the lit segment is the note sounding now, dots mark the scale and the lines show its shape">Notes as you play</div>
@@ -469,7 +470,7 @@
       </div>
       <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="startRootCtl" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"><input type="checkbox" id="startRoot" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"> <span>Start on root note</span></label></div>
       <div class="ctl chip scale-only tools-scale thru-ctl" hidden title="Play the scale or pattern in several keys back to back: from this position round the key wheel (the selected key) to that one, in the wheel&#39;s current order. Each new key comes in on the next barline; From = To plays just one key"><span class="thru-k">Play through keys:</span>
-        <select id="thruDir" class="mini" aria-label="Which way round the keys" title="Which way round the key wheel to go: adding sharps (C G D A …, clockwise) or adding flats (C F B♭ E♭ …, anticlockwise). The numbers on the wheel follow it"><option value="sharps">Adding sharps (C G D A…)</option><option value="flats">Adding flats (C F B♭ E♭…)</option></select>
+        <select id="thruDir" class="mini" aria-label="Which way round the keys" title="Which way to go: adding sharps (C G D A …) or adding flats (C F B♭ E♭ …). Clockwise follows the wheel’s Order (Fifths = adding sharps, Fourths = adding flats, Chromatic = up a semitone). The numbers on the wheel follow it"><option value="sharps">Adding sharps (C G D A…)</option><option value="flats">Adding flats (C F B♭ E♭…)</option></select>
         <label for="thruFrom" class="thru-l">From</label><select id="thruFrom" class="mini" title="First key: its number round the key wheel (choosing one also selects that key)"></select>
         <label for="thruTo" class="thru-l">to</label><select id="thruTo" class="mini" title="Last key: its number round the key wheel; the same as From plays just one key"></select>
         <span class="thru-more"><label class="switch" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"><input type="checkbox" id="thruRandom" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"> <span>Random order</span></label>
@@ -692,7 +693,7 @@
     </ul>
     <h3>Scales &amp; patterns</h3>
     <ul>
-      <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
+      <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, <b>5-note groups</b> (1–2–3–4–5 from each degree), and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
       <li><b>Tempo</b>, <b>Rhythm</b>, <b>Count-in</b> and <b>Metronome</b> sit above the stave. <b>Repeat</b> plays once, repeats the exercise or loops it continuously.</li>
       <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). Choosing more than one key opens the <b>Scale chosen</b> tab, with those keys ticked in play order (the rest stay in the list, unticked). There is a <b>1-bar pause</b> between keys by default, and <b>Hold last note</b> holds the final note of each key to the end of the bar.</li>
       <li>To loop a tricky bit: <b>Set loop start</b>, click a note on the stave, then <b>Set loop end</b> and click another.</li>
@@ -825,7 +826,7 @@ window.__helpSteps = [
     var orderSeg = document.getElementById('kwOrderSeg'), hint = document.getElementById('kwHint');
     if (!sel || !ring) return;
     var NS = 'http://www.w3.org/2000/svg', LPC = [0, 2, 4, 5, 7, 9, 11], LET = 'CDEFGAB';
-    var ORDERS = { fifths: [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5], chrom: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
+    var ORDERS = { fifths: [0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5], fourths: [0, 5, 10, 3, 8, 1, 6, 11, 4, 9, 2, 7], chrom: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] };
     // spellings shown on the wheel: [main, alternative]
     var MAJ = { 0: ['C'], 7: ['G'], 2: ['D'], 9: ['A'], 4: ['E'], 11: ['B', 'C♭'], 6: ['F♯', 'G♭'], 1: ['D♭', 'C♯'], 8: ['A♭'], 3: ['E♭'], 10: ['B♭'], 5: ['F'] };
     var MIN = { 9: ['A'], 4: ['E'], 11: ['B'], 6: ['F♯'], 1: ['C♯'], 8: ['G♯', 'A♭'], 3: ['D♯', 'E♭'], 10: ['B♭', 'A♯'], 5: ['F'], 0: ['C'], 7: ['G'], 2: ['D'] };
@@ -837,7 +838,7 @@ window.__helpSteps = [
     var ROMAN = { 0: 'I', 1: '♭II', 2: 'II', 3: '♭III', 4: 'III', 5: 'IV', 6: '♯IV', 7: 'V', 8: '♭VI', 9: 'VI', 10: '♭VII', 11: 'VII' };
     var STORE = 'saxStudio.keyWheelOrder';
     var order = 'fifths';
-    try { if (localStorage.getItem(STORE) === 'chrom') order = 'chrom'; } catch (e) {}
+    try { var savedOrd = localStorage.getItem(STORE); if (savedOrd === 'chrom' || savedOrd === 'fourths') order = savedOrd; } catch (e) {}
     var mod = function (n) { return ((n % 12) + 12) % 12; };
     function parse(v) { if (!v) return null; var p = v.split(':'); return { mode: p[0], letter: +p[1], acc: +p[2], pc: mod(LPC[+p[1]] + +p[2]) }; }
     function name(k) { return LET[k.letter] + (k.acc < 0 ? '♭' : k.acc > 0 ? '♯' : ''); }
@@ -984,13 +985,15 @@ window.__helpSteps = [
     function render() {
       var cur = current(), fam = family(cur), famMode = !!cur && !OPEN[cur.mode];
       var rg = cur ? thruRange() : null, rgRing = cur ? ringOf(cur.mode) : 'major';
-      // Play through keys: numbers run clockwise (adding sharps) or anticlockwise (adding flats) from C
+      // Play through keys: numbers follow the musical direction (adding sharps or flats).
+      // On Fifths / Chromatic that is clockwise for sharps (or up); on Fourths, clockwise adds a flat.
       var flats = (document.getElementById('thruDir') || {}).value === 'flats';
-      var posOf = function (i) { return flats ? ((12 - i) % 12) + 1 : i + 1; };
+      var cw = (order === 'fourths') ? flats : !flats;
+      var posOf = function (i) { return cw ? i + 1 : ((12 - i) % 12) + 1; };
       var inR = function (i) { return !!rg && rg.n > 1 && ((posOf(i) - 1 - rg.from + 12) % 12) < rg.n; };
       nums.forEach(function (t, q) { var txt = String(posOf(q)); if (t.textContent !== txt) t.textContent = txt; t.classList.toggle('in', inR(q)); });
       var a0 = null;
-      if (rg && rg.n > 1) { var fi = flats ? (12 - rg.from) % 12 : rg.from; a0 = flats ? fi - (rg.n - 1) : fi; }
+      if (rg && rg.n > 1) { var fi = cw ? rg.from : (12 - rg.from) % 12; a0 = cw ? fi : fi - (rg.n - 1); }
       rangeArc.setAttribute('d', a0 === null ? '' : (rg.n === 12 ? arcPath(100.6, a0 * 30 - 15, a0 * 30 + 344) : arcPath(100.6, a0 * 30 - 14, (a0 + rg.n - 1) * 30 + 14)));
       svg.classList.toggle('has-range', !!rg && rg.n > 1);
       segs.forEach(function (s) {
@@ -1033,11 +1036,11 @@ window.__helpSteps = [
       svg.classList.toggle('nokey', !cur);
       svg.classList.toggle('famkey', !!famMode);
       Array.prototype.forEach.call(orderSeg.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.v === order); b.setAttribute('aria-pressed', b.dataset.v === order ? 'true' : 'false'); });
-      hint.textContent = order === 'fifths' ? '↻ adds a ♯ · ↺ adds a ♭' : '↻ up a semitone';
+      hint.textContent = order === 'fifths' ? '↻ adds a sharp · ↺ adds a flat' : order === 'fourths' ? '↻ adds a flat · ↺ adds a sharp' : '↻ up a semitone · ↺ down a semitone';
     }
     orderSeg.addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      order = b.dataset.v === 'chrom' ? 'chrom' : 'fifths';
+      order = (b.dataset.v === 'chrom' || b.dataset.v === 'fourths') ? b.dataset.v : 'fifths';
       try { localStorage.setItem(STORE, order); } catch (err) {}
       render(); setTimeout(function () { b.blur(); }, 0);
     });
