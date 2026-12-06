@@ -31,6 +31,13 @@
   const pcOf = (v) => S.rootPcOf(parseKey(v));
   const keyOpt = (v) => [...$('keySel').options].find((o) => o.value === v);
   const tonicOf = (v) => { try { return (S.tonicLabel || S.tonicName)(parseKey(v)); } catch (e) { const o = keyOpt(v); return o ? o.textContent.split(' · ')[0].split(' ')[0] : v; } };
+  const modeNameOf = (v) => {
+    const k = parseKey(v), M = S.MODE_INFO && S.MODE_INFO[k.mode];
+    if (k.mode === 'major') return 'Ionian';
+    if (k.mode === 'mixo') return 'Mixolydian';
+    return (M && M.name) ? M.name.replace(/^./, (c) => c.toUpperCase()) : k.mode;
+  };
+  const keyRowName = (g, k) => g && g.modesOf ? `${tonicOf(k.key)} ${modeNameOf(k.key)}` : tonicOf(k.key);
   function pickKey(mode, pc) {
     const c = S.keyChoice(mode, pc);
     return c ? c.value : null;
@@ -93,7 +100,7 @@
       tempo: Math.max(40, Math.min(240, Math.round(+x.tempo || 100))),
       upDown: x.upDown !== false, reps,
       dir: DIRS.includes(x.dir) ? x.dir : 'fourths', shuffleOnLoop: !!x.shuffleOnLoop, customOrder: !!x.customOrder,
-      start, keys,
+      start, keys, modesOf: !!x.modesOf,
     };
   }
   function cleanLong(x) {
@@ -140,7 +147,7 @@
   const patName = (p) => (S.PATTERNS[p] || {}).label || p;
   const formTag = (g) => g.mode === 'dim' ? (g.form === 'wh' ? ' (whole-half)' : ' (half-whole)') : g.mode === 'minor' && g.form !== 'natural' ? ` (${g.form})` : '';
   const scaleName = (g) => { const M = S.MODE_INFO[g.mode]; return ((M && M.label) || g.mode).replace(/\s*\(.*\)/, '') + formTag(g); };
-  const groupTitle = (g) => g.kind === 'longtones' ? longTitle(g) : `${scaleName(g)} · ${patName(g.pattern)}`;
+  const groupTitle = (g) => g.kind === 'longtones' ? longTitle(g) : (g.modesOf ? `Modes of ${tonicOf(g.start)}` : `${scaleName(g)} · ${patName(g.pattern)}`);
   const longTitle = (g) => `Long tones · ${g.hold} s hold` + (g.notes.length ? ` · ${g.notes.length} note${g.notes.length === 1 ? '' : 's'}` : '');
   const label = (g) => groupTitle(g);
   const noteName = (m) => { try { return S.spelledName(S.writtenSpell(m)); } catch (e) { return String(m); } };
@@ -167,15 +174,57 @@
     return o === 'fourths' ? 'fourths' : 'fifths';
   }
   function findScaleGroup(mode, form) {
-    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && g.mode === mode && (form == null || g.form === form));
+    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && g.mode === mode && (form == null || g.form === form));
     if (!hits.length) return null;
     return hits.find(({ g }) => g.id === activeId) || hits[0];
+  }
+  function makeModesKeys(start) {
+    const parentVal = start && String(start).indexOf('major:') === 0 ? start : (pickKey('major', start ? pcOf(start) : 0) || 'major:0:0');
+    const parent = parseKey(parentVal);
+    if (!S.scaleDegrees || !S.MAJOR_MODE_CYCLE) return [];
+    const degs = S.scaleDegrees({ letter: parent.letter, acc: parent.acc, mode: 'major' });
+    return S.MAJOR_MODE_CYCLE.map((nm, i) => {
+      const d = degs[i];
+      if (!d) return null;
+      return { id: uid(), on: true, key: `${nm.id}:${d.letter}:${d.acc}`, tempo: null, reps: 1 };
+    }).filter(Boolean);
+  }
+  function fillModesOfKey(parentVal) {
+    const raw = parentVal || ($('keySel') && $('keySel').value) || 'major:0:0';
+    const parent = String(raw).indexOf('major:') === 0 ? raw : (pickKey('major', pcOf(raw)) || 'major:0:0');
+    const built = makeModesKeys(parent);
+    if (!built.length) return null;
+    let g = items.find((x) => x.modesOf && x.kind !== 'longtones');
+    const byMode = new Map();
+    if (g) g.keys.forEach((k) => { if (k && k.key) byMode.set(String(k.key).split(':')[0], k); });
+    const keys = built.map((nk) => {
+      const old = byMode.get(String(nk.key).split(':')[0]);
+      return old ? { ...old, key: nk.key } : nk;
+    });
+    if (g) {
+      g.start = parent; g.mode = 'major'; g.keys = keys; g.modesOf = true; g.customOrder = true; g.on = true; g.open = true; g.pattern = patOk(st.pattern) ? st.pattern : g.pattern;
+      if (st.tempo) g.tempo = st.tempo;
+      activeId = g.id;
+    } else {
+      g = cleanGroup({ start: parent, mode: 'major', pattern: patOk(st.pattern) ? st.pattern : 'straight', tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir: wheelDir(), keys, customOrder: true, modesOf: true });
+      if (!g) return null;
+      g.modesOf = true;
+      items.push(g);
+      activeId = g.id;
+      g.open = true;
+    }
+    st.modesOfKey = true;
+    save(); render();
+    const show = tickedKeys(g)[0] || g.keys[0];
+    if (show) applyKeyItem(g, show);
+    return g;
   }
   // Fill or update the Scale chosen list for the scale now on the Practise tab:
   // every key of that type, in the wheel’s Order, all ticked (existing on/off is kept by pitch).
   function syncChosenList(opts) {
     opts = opts || {};
     if (st.mode && st.mode !== 'scales' && !opts.force) { render(); return null; }
+    if (st.modesOfKey) return fillModesOfKey(($('keySel') && $('keySel').value) || '');
     if (!st.key) { render(); return null; }
     const mode = st.key.mode;
     const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
@@ -319,6 +368,7 @@
   function typeLabel(g) {
     if (!g) return '';
     if (g.kind === 'longtones') return longTitle(g);
+    if (g.modesOf) return groupTitle(g);
     const dir = DIR[g.dir] ? ' · ' + DIR[g.dir].label : '';
     return groupTitle(g) + dir;
   }
@@ -329,15 +379,21 @@
   function fillType() {
     const sel = $('splType'); if (!sel) return;
     const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
-    const mode = (g && g.kind !== 'longtones' && g.mode) || (st.key && st.key.mode) || '';
-    const modes = Object.keys(S.MODE_INFO || {});
+    const mode = (st.modesOfKey || (g && g.modesOf)) ? 'modesof' : ((g && g.kind !== 'longtones' && !g.modesOf && g.mode) || (st.key && st.key.mode) || '');
+    const info = S.MODE_INFO || {};
     sel.innerHTML = '';
-    const gTypes = document.createElement('optgroup'); gTypes.label = 'Scale';
-    modes.forEach((m) => {
-      const o = document.createElement('option'); o.value = 'type:' + m; o.textContent = typeShort(m);
-      gTypes.appendChild(o);
+    const groups = {};
+    Object.entries(info).forEach(([m, M]) => {
+      const gl = M.group || 'Scale';
+      if (!groups[gl]) { groups[gl] = document.createElement('optgroup'); groups[gl].label = gl; sel.appendChild(groups[gl]); }
+      const o = document.createElement('option'); o.value = 'type:' + m; o.textContent = M.label || typeShort(m);
+      groups[gl].appendChild(o);
     });
-    sel.appendChild(gTypes);
+    if (groups['Major & modes']) {
+      const o = document.createElement('option'); o.value = 'type:modesof'; o.textContent = 'Modes of a key';
+      o.title = 'The seven modes of one parent key, as a playlist.';
+      groups['Major & modes'].appendChild(o);
+    }
     const longs = items.filter((x) => x.kind === 'longtones');
     if (longs.length) {
       const lg = document.createElement('optgroup'); lg.label = 'Long tones';
@@ -365,8 +421,13 @@
     return mode + ':0:0';
   }
   function ensureType(mode) {
-    if (!S.MODE_INFO || !S.MODE_INFO[mode]) return null;
     const ss = $('scaleSel');
+    if (mode === 'modesof') {
+      if (ss && ss.value !== 'modesof') { ss.value = 'modesof'; ss.dispatchEvent(new Event('change', { bubbles: true })); }
+      else fillModesOfKey();
+      return items.find((x) => x.modesOf) || null;
+    }
+    if (!S.MODE_INFO || !S.MODE_INFO[mode]) return null;
     if (ss && ss.value !== mode) {
       ss.value = mode;
       ss.dispatchEvent(new Event('change', { bubbles: true }));
@@ -387,10 +448,31 @@
   function dirOptions(g) {
     return DIRS.map((d) => `<option value="${d}"${d === g.dir ? ' selected' : ''}>${DIR[d].label}</option>`).join('');
   }
+  function dirToggle(g) {
+    const cur = (g.dir === 'random' || g.customOrder) ? wheelDir() : g.dir;
+    const fifthsOn = cur === 'fifths';
+    const fourthsOn = cur === 'fourths';
+    const chromOn = cur === 'chrom-up' || cur === 'chrom-down';
+    const chromLab = cur === 'chrom-down' ? 'Chrom ↓' : 'Chrom ↑';
+    return `<div class="spl-dirseg" role="group" title="The key order: Fifths (C G D …), Fourths (C F B♭ …), or Chromatic. This stays in step with the Order buttons under the key wheel.">
+        <button type="button" data-a="gdirpick" data-dir="fifths" class="${fifthsOn ? 'on' : ''}" title="Cycle of 5ths: C G D A E B F♯/G♭ …">♯ 5ths</button>
+        <button type="button" data-a="gdirpick" data-dir="fourths" class="${fourthsOn ? 'on' : ''}" title="Cycle of 4ths: C F B♭ E♭ A♭ D♭ F♯/G♭ …">♭ 4ths</button>
+        <button type="button" data-a="gdirpick" data-dir="${cur === 'chrom-down' ? 'chrom-down' : 'chrom-up'}" class="${chromOn ? 'on' : ''}" title="Chromatic order: C D♭ D … or C B B♭ …">${esc(chromLab)}</button>
+      </div>`;
+  }
   function renderGroup(g, gi, now) {
+    // Keep the group's order (and the "♭ 4ths" / "♯ 5ths" label) in step with the wheel, unless the user set a custom or random order, or this is a Modes-of-a-key list (always in degree order).
+    if (g.dir !== 'random' && !g.customOrder && !g.modesOf) {
+      const w = wheelDir();
+      if (w && g.dir !== w) {
+        g.dir = w;
+        if (typeof reorderKeys === 'function') g.keys = reorderKeys(g.keys, w, g.start);
+        save();
+      }
+    }
     const nOn = tickedKeys(g).length, mixed = nOn > 0 && nOn < g.keys.length;
     const litG = now && now.gi === gi;
-    const names = g.keys.filter((k) => k.on).map((k) => tonicOf(k.key)).join(', ') || 'none ticked';
+    const names = g.keys.filter((k) => k.on).map((k) => keyRowName(g, k)).join(', ') || 'none ticked';
     const fold = g.open ? '▾' : '▸';
     return `<li class="spl-g${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="group" draggable="true">
       <div class="spl-ghd r1">
@@ -408,8 +490,8 @@
         <input type="number" min="40" max="240" step="1" data-a="gtempo" value="${g.tempo}" title="Tempo for this group (40–240 beats per minute)">
         <select data-a="greps" title="Set every key in this scale to this many repeats. This is an override: it updates each key’s own setting.">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === g.reps ? ' selected' : ''}>×${n}</option>`).join('')}</select>
         <select id="splDir" hidden data-a="gdir" title="${esc((DIR[g.dir] || {}).title || '')}">${dirOptions(g)}</select>
-        <span class="spl-dirlab" title="The key order follows the Order control on the wheel (Fifths, Fourths or Chromatic).">${esc((DIR[g.dir] || {}).label || '')}</span>
-        ${g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button><button type="button" class="pill spl-follow" data-a="followorder" title="Put the keys back into the Order set on the wheel">Follow Order</button>` : `<button type="button" class="pill spl-follow" data-a="userandom" title="Shuffle these keys into a random order">Random</button>`}
+        ${g.modesOf ? `<span class="spl-dirlab" title="The seven modes stay in degree order, from the 1st to the 7th of the parent key.">by degree</span>` : dirToggle(g)}
+        ${g.modesOf ? '' : (g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button><button type="button" class="pill spl-follow" data-a="followorder" title="Put the keys back into the Order set on the wheel">Follow Order</button>` : `<button type="button" class="pill spl-follow" data-a="userandom" title="Shuffle these keys into a random order">Random</button>`)}
         <span class="spl-ud" title="${g.upDown ? 'Up and back down' : 'Up only'}">${g.upDown ? '⇅' : '↑'}</span>
       </div>
       ${g.dir === 'random' ? `<label class="spl-shuff" title="When the list loops, shuffle this group’s keys again"><input type="checkbox" data-a="shuffleloop" ${g.shuffleOnLoop ? 'checked' : ''}> Shuffle each time the list loops</label>` : ''}
@@ -426,7 +508,7 @@
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <span class="spl-n sn" title="Key ${ki + 1} in this group">${ki + 1}:</span>
         <input type="checkbox" data-a="on" ${k.on ? 'checked' : ''} title="Play this key in the list (untick to skip it)">
-        <span class="spl-name" data-a="pick" title="${esc(tonicOf(k.key))}: click to show it on the stave (or jump to it while the list plays)">${esc(tonicOf(k.key))}</span>
+        <span class="spl-name" data-a="pick" title="${esc(keyRowName(g, k))}: click to show it on the stave (or jump to it while the list plays)">${esc(keyRowName(g, k))}</span>
         <button type="button" class="spl-ib ib kplay" data-a="kplay" title="Play just this key">▶</button>
         <select class="reps" data-a="kreps" title="How many times to play this key before moving on">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === (k.reps || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>
       </div>
@@ -484,6 +566,17 @@
     else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
     else if (act === 'userandom') setDir(g, 'random', { force: true });
     else if (act === 'followorder') setDir(g, wheelDir(), { force: true });
+    else if (act === 'gdirpick') {
+      const dir = a.dataset.dir;
+      const btnId = dir === 'fourths' ? 'kwOrderFourths' : dir === 'fifths' ? 'kwOrderFifths' : 'kwOrderChrom';
+      const b = $(btnId);
+      if (b && !b.classList.contains('on')) b.click();
+      else {
+        // already the wheel order: still put this group on that order (e.g. leaving Random)
+        const want = dir === 'fourths' ? 'fourths' : dir === 'fifths' ? 'fifths' : (dir === 'chrom-down' ? 'chrom-down' : 'chrom-up');
+        setDir(g, want, { force: true });
+      }
+    }
     else if (act === 'kplay' && g.kind !== 'longtones' && ki >= 0) playOneKey(g, g.keys[ki]);
     else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
     else if (act === 'gpick' && g.kind !== 'longtones') { if (!P.on) { applyKeyItem(g, tickedKeys(g)[0] || g.keys[0]); render(); } }
@@ -584,13 +677,43 @@
   // ---------- apply & play ----------
   function clickSeg(id, v) { const b = document.querySelector(`#${id} button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); }
   function applyKeyItem(g, k) {
-    if (st.mode !== 'scales' || st.scaleKind === 'patterns') clickSeg('modeSeg', 'scales');
-    if ($('keySel').value !== k.key) { $('keySel').value = k.key; $('keySel').dispatchEvent(new Event('change')); }
-    if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
-    if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
-    if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
-    S.setTempo(k.tempo != null ? k.tempo : g.tempo);
-    if (P.on) { st.loopMode = 'off'; S.clearLoop(); st.thruKeys = 1; S.syncThru(); }
+    const prevSwitch = P.switching;
+    P.switching = true;   // a key change would otherwise fire sax:stop and abort the playlist
+    try {
+      if (st.mode !== 'scales' || st.scaleKind === 'patterns') clickSeg('modeSeg', 'scales');
+      if (g && g.modesOf && k) {
+        st.modesOfKey = true;
+        const parent = g.start || 'major:0:0';
+        if ($('keySel').value !== parent) {
+          $('keySel').value = parent;
+          if (S.applyKeyValue) S.applyKeyValue(parent);
+          else $('keySel').dispatchEvent(new Event('change'));
+        }
+        const deg = Math.max(1, g.keys.indexOf(k) + 1);
+        st.startDeg = deg;
+        try { localStorage.setItem('saxStudio.startDeg', String(deg)); } catch (e) { /* storage blocked */ }
+        if (S.fillStartOn) S.fillStartOn();
+        if (S.refreshAll) S.refreshAll();
+        if (window.__keyWheel) window.__keyWheel.render();
+      } else if (k && k.key && $('keySel').value !== k.key) {
+        $('keySel').value = k.key;
+        if (S.applyKeyValue) S.applyKeyValue(k.key);
+        else $('keySel').dispatchEvent(new Event('change'));
+        if (window.__keyWheel) window.__keyWheel.render();
+      }
+      if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
+      if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
+      if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
+      S.setTempo(k.tempo != null ? k.tempo : g.tempo);
+      // Keep Repeat Continuous / Whole exercise on the ticked key. Only force Off when
+      // the playlist will walk from one key to the next (Repeat: Off).
+      if (P.on) {
+        S.clearLoop();
+        st.thruKeys = 1;
+        if (st.loopMode !== 'cont' && st.loopMode !== 'whole') st.loopMode = 'off';
+        S.syncThru();
+      }
+    } finally { P.switching = prevSwitch; }
   }
   function startItem() {
     const q = queue(), it = q[P.qi]; if (!it) { stopList('Finished this scale'); return; }
@@ -613,7 +736,7 @@
   // The main Play button (and Space) plays the playlist: all ticked keys in order. A single key plays from its own ▶.
   function mainPlay() {
     if (P.on) { stopList('Stopped'); return true; }
-    if (S.isPlaying()) return false;          // one key is playing from its ▶: let the normal Stop handle it
+    if (S.isPlaying()) { S.stopPlayback(); return true; }  // Stop, including a Continuous loop of a ticked key
     if (queue().length) { play(); return true; }
     return false;
   }
@@ -627,11 +750,35 @@
   function play() {
     if (P.on) { stopList('Stopped'); return; }
     const t = queue(); if (!t.length) { note(items.length ? 'Tick at least one key (or long-tones note) to play' : 'Pick a scale first'); return; }
-    P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
-    P.on = true; P.rep = 0;
     P.qi = (t[cursor] ? cursor : 0);
+    const it0 = t[P.qi];
+    // Put the first ticked key on the stave *before* playback starts, so Repeat
+    // Continuous / Whole exercise (and a delayed sample load) cannot keep playing the previous key.
+    if (it0 && it0.type === 'key') applyKeyItem(it0.g, it0.k);
+    if (it0 && it0.type === 'lt') {
+      P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
+      P.on = true; P.rep = 0;
+      $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
+      startItem();
+      return;
+    }
+    P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
+    // Repeat Continuous or Whole exercise: loop this ticked key; Next/Prev still move along the list.
+    if (st.loopMode === 'cont' || st.loopMode === 'whole') {
+      if (S.setPlayLabel) S.setPlayLabel();
+      render();
+      statusLooping(it0);
+      S.startPlayback();
+      return;
+    }
+    P.on = true; P.rep = 0;
     $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
     startItem();
+  }
+  function statusLooping(it) {
+    if (!it || it.type !== 'key') return;
+    const name = tonicOf(it.k.key);
+    $('splNow').textContent = `Playing ${name} · ${st.loopMode === 'cont' ? 'continuous loop' : 'whole exercise'} · ${queue().length} ticked key${queue().length === 1 ? '' : 's'}`;
   }
   function stopList(msg) {
     if (!P.on) return;
@@ -765,9 +912,11 @@
 
   const afterUi = (fn) => () => setTimeout(fn, 0);
   if ($('scaleSel')) $('scaleSel').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
+  if ($('keySel')) $('keySel').addEventListener('change', afterUi(() => { if (st.modesOfKey) fillModesOfKey(); else syncChosenList({ metaOnly: true }); }));
   if ($('patternSel')) $('patternSel').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
   ['formSeg', 'dimSeg'].forEach((id) => { const n = $(id); if (n) n.addEventListener('click', afterUi(() => syncChosenList({ metaOnly: true }))); });
   if ($('kwOrderSeg')) $('kwOrderSeg').addEventListener('click', afterUi(() => syncChosenList({ reorder: true })));
+  document.addEventListener('sax:wheelorder', afterUi(() => syncChosenList({ reorder: true })));
   if ($('thruDir')) $('thruDir').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
   if ($('upDown')) $('upDown').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
 
@@ -783,7 +932,7 @@
     items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
-    tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
+    tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
   };
 })();

@@ -3601,3 +3601,47 @@ body.sleeve-a3 .stave-play #playBtn.action::before { white-space: nowrap; }
 #stave svg path.pat-br { stroke: #1F7F86; stroke-width: 3; fill: none; }
 #stave svg text.pat-br-t { fill: #1F7F86; stroke: none; font-family: 'Archivo Narrow', Arial, sans-serif; font-weight: 700; font-size: 22px; }
 #stave svg .pat-br.faint { opacity: .4; }
+
+/* ================= v17 ================= */
+/* pattern group: colour the notes on the plain scale; the sounding note stays red */
+#stave svg .vf-stavenote.pat-group path,
+#stave svg .vf-stavenote.pat-group rect { fill: #1F7F86; stroke: #1F7F86; }
+#stave svg .vf-stavenote.pat-group.faint path,
+#stave svg .vf-stavenote.pat-group.faint rect { fill: #8FCBD0; stroke: #8FCBD0; }
+#stave svg .vf-stavenote.playing path,
+#stave svg .vf-stavenote.playing rect { fill: var(--verm); stroke: var(--verm); }
+#stave svg .pat-band { fill: rgba(31, 127, 134, .18); stroke: none; pointer-events: none; }
+#stave svg .pat-band.faint { fill: rgba(31, 127, 134, .1); }
+
+/* Start on, next to Pattern, one row at 1366 when it can, wrap if needed */
+.pattern-bar { align-items: center; gap: .35rem .5rem; }
+.pattern-bar label.pb-k[for="startOnPick"] { margin-left: .15rem; }
+.pattern-bar #startOnPick { max-width: 13.5rem; flex: 0 1 13.5rem; }
+.pattern-bar #patternPick { max-width: 13rem; flex: 0 1 13rem; }
+.pattern-bar .pb-note { flex: 1 1 8rem; min-width: 6rem; }
+
+/* Playlist order toggle: looks like a small segmented control, clearly clickable */
+.spl-dirseg { display: inline-flex; flex: 0 0 auto; border: 1px solid #6aa8ae; border-radius: 2px; overflow: hidden; background: #17383b; }
+.spl-dirseg button { margin: 0; padding: .18rem .38rem; border: 0; border-right: 1px solid #6aa8ae; background: transparent; color: #cfecee; font: 700 .62rem/1 var(--narrow); letter-spacing: .04em; text-transform: none; cursor: pointer; white-space: nowrap; }
+.spl-dirseg button:last-child { border-right: 0; }
+.spl-dirseg button:hover { background: #1F7F86; color: #fff; }
+.spl-dirseg button.on { background: #1F7F86; color: #fff; }
+.spl-dirseg button:focus-visible { outline: 2px solid #E8B04B; outline-offset: -2px; }
+
+/* one place for each control: these Settings copies stay in the page but are hidden */
+.settings-dup, #patFullCtl { display: none !important; }
+/* View: On scale | In full, in the play-area Pattern row */
+.pattern-bar .pb-view { display: inline-flex; align-items: center; gap: .28rem; flex: 0 0 auto; }
+.pattern-bar .pb-view[hidden] { display: none !important; }
+.pattern-bar .pb-view button { margin: 0; padding: .18rem .42rem; border: 1px solid #1F7F86; background: transparent; color: #1a4f53; font: 700 .62rem/1 var(--narrow); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.pattern-bar .pb-view button:first-of-type { border-radius: 2px 0 0 2px; border-right: 0; }
+.pattern-bar .pb-view button:last-of-type { border-radius: 0 2px 2px 0; }
+.pattern-bar .pb-view button.on { background: #1F7F86; color: #fff; }
+.pattern-bar .pb-view button:hover:not(.on):not(:disabled) { background: rgba(31,127,134,.12); }
+.pattern-bar .pb-view button:focus-visible { outline: 2px solid #C8352A; outline-offset: 1px; }
+.pattern-bar .pb-view button:disabled { opacity: .4; cursor: default; }
+body[data-pattern="straight"] #patViewSeg { display: none !important; }
+.pattern-bar { flex-wrap: wrap; }
+.pattern-bar #patternPick { max-width: 11.5rem; flex: 0 1 11.5rem; }
+.pattern-bar #startOnPick { max-width: 12.5rem; flex: 0 1 12.5rem; }
+.spl-g2 { flex-wrap: wrap; }
