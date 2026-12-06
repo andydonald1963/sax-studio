@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
 <link rel="stylesheet" href="fonts.css">
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=16">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -47,8 +47,8 @@
     <div class="ctl mode-ctl" id="practiseChoice">
       <span class="ctl-label practise-label">What to practise</span>
       <div class="seg mode-seg cat-seg" id="modeSeg" role="group" aria-label="What to practise">
-        <button type="button" title="Straight scales in any key, up and back down" data-v="scales" class="on"><span class="pm-t">Scales</span><span class="pm-d">Straight scales in any key, up and back down.</span></button>
-        <button type="button" title="Scales played as thirds, fours, fives, bebop cells and more" data-v="patterns"><span class="pm-t">Patterns</span><span class="pm-d">Scales played as thirds, groups, bebop and more.</span></button>
+        <button type="button" title="Scales in any key, straight or as patterns such as thirds, groups and bebop" data-v="scales" class="on"><span class="pm-t">Scales</span><span class="pm-d">Scales in any key, straight or as patterns like thirds and groups.</span></button>
+        <button type="button" title="Patterns that are not tied to a scale (coming next)" data-v="patterns"><span class="pm-t">Patterns</span><span class="pm-d">Patterns that aren’t tied to a scale are coming next.</span></button>
         <button type="button" title="Study one chord and its inversions" data-v="chords"><span class="pm-t">Chords</span><span class="pm-d">Chord tones and inversions, one chord at a time.</span></button>
         <button type="button" title="Long tones and overtones: hold each note, with a drone and a pitch trace" data-v="longtones"><span class="pm-t">Sound</span><span class="pm-d">Long tones and overtones for a full, steady tone.</span></button>
         <button type="button" title="Play along with chord progressions" data-v="prog"><span class="pm-t">Progressions</span><span class="pm-d">Play along with ii–V–I, blues and more.</span></button>
@@ -63,6 +63,10 @@
       <div class="ctl">
         <label for="keySel" title="The key (root note) of the scale, written for tenor sax">Key</label>
         <select id="keySel" title="The key (root note) of the scale, written for tenor sax"></select>
+      </div>
+      <div class="ctl" id="keyDirCtl">
+        <label for="thruDir" title="Which way round the twelve keys: adding sharps or flats, or up or down in semitones. This follows the Order buttons under the key wheel.">Key order</label>
+        <select id="thruDir" class="mini" aria-label="Which way round the keys" title="Which way to go: adding sharps (C G D A …) or adding flats (C F B♭ E♭ …). Clockwise follows the wheel’s Order (Fifths = adding sharps, Fourths = adding flats, Chromatic = up a semitone). The numbers on the wheel follow it"><option value="sharps">Adding sharps (C G D A…)</option><option value="flats">Adding flats (C F B♭ E♭…)</option></select>
       </div>
       <div class="ctl" id="minorFormCtl" hidden>
         <span class="ctl-label">Minor form</span>
@@ -94,6 +98,17 @@
       <div class="ctl" id="updownCtl">
         <label class="switch" title="Play up to the top note and back down again"><input type="checkbox" id="upDown" checked title="Play up to the top note and back down again"> <span>Up and back down</span></label>
         <label class="switch" title="Extend the scale up to written C7 (altissimo)"><input type="checkbox" id="altissimo" title="Extend the scale up to written C7 (altissimo)"> <span>Altissimo</span></label>
+      </div>
+      <div class="ctl scale-only pattern-ctl" id="patFullCtl">
+        <label class="switch" title="Off: the stave keeps the plain scale and a bracket shows the pattern. On: the stave shows every note of the pattern in full, as before."><input type="checkbox" id="patShowFull"> <span>Show pattern notes in full</span></label>
+      </div>
+      <div class="ctl" id="betweenKeysCtl">
+        <label for="thruPause" class="thru-l" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready). Defaults to 1 bar.">Pause between keys</label>
+        <select id="thruPause" class="mini" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready). Defaults to 1 bar."><option value="0">None</option><option value="1">1 bar</option><option value="2">2 bars</option></select>
+      </div>
+      <div class="ctl" id="betweenKeys2Ctl">
+        <label class="switch" title="Hold the last note of each key to the end of its bar (a semibreve if it starts on beat 1), then the pause. The stave shows the long note, with the bar lines in the right place."><input type="checkbox" id="thruHoldLast" checked title="Hold the last note of each key to the end of its bar (a semibreve if it starts on beat 1), then the pause. The stave shows the long note, with the bar lines in the right place."> <span>Hold last note</span></label>
+        <label class="switch" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"><input type="checkbox" id="thruRandom" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"> <span>Random order</span></label>
       </div>
       <p class="pm-note" id="orderNote">The order the keys play in follows the Order buttons under the key wheel; tick or untick keys on the Playlist tab.</p>
       <div class="key-readout" id="keyReadout"></div>
@@ -483,13 +498,13 @@
         <label class="switch" title="Lean on the off-beats (the &quot;and&quot; of each beat)"><input type="checkbox" id="accents" title="Lean on the off-beats (the &quot;and&quot; of each beat)"> <span>Accent off-beats</span></label>
       </div>
       <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="startRootCtl" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"><input type="checkbox" id="startRoot" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"> <span>Start on root note</span></label></div>
-      <div class="ctl chip scale-only tools-scale thru-ctl" hidden title="Play the scale or pattern in several keys back to back: from this position round the key wheel (the selected key) to that one, in the wheel&#39;s current order. Each new key comes in on the next barline; From = To plays just one key"><span class="thru-k">Play through keys:</span>
-        <select id="thruDir" class="mini" aria-label="Which way round the keys" title="Which way to go: adding sharps (C G D A …) or adding flats (C F B♭ E♭ …). Clockwise follows the wheel’s Order (Fifths = adding sharps, Fourths = adding flats, Chromatic = up a semitone). The numbers on the wheel follow it"><option value="sharps">Adding sharps (C G D A…)</option><option value="flats">Adding flats (C F B♭ E♭…)</option></select>
+      <div class="ctl pattern-bar" id="patternBar"><label for="patternPick" class="pb-k" title="Choose how the scale is played. The stave keeps showing the plain scale; the pattern is drawn on it.">Pattern</label>
+        <select id="patternPick" class="mini" title="Choose how the scale is played. Straight scale plays it note by note. The stave keeps showing the plain scale, with the pattern drawn on it."></select>
+        <span class="pb-note" id="patternNote"></span></div>
+      <div class="ctl chip scale-only tools-scale thru-ctl" hidden aria-hidden="true"><span class="thru-k">Play through keys:</span>
         <label for="thruFrom" class="thru-l">From</label><select id="thruFrom" class="mini" title="First key: its number round the key wheel (choosing one also selects that key)"></select>
         <label for="thruTo" class="thru-l">to</label><select id="thruTo" class="mini" title="Last key: its number round the key wheel; the same as From plays just one key"></select>
-        <span class="thru-more"><label class="switch" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"><input type="checkbox" id="thruRandom" title="Shuffle the keys in the range: a new order on every pass, never the same key twice in a row"> <span>Random order</span></label>
-        <label for="thruPause" class="thru-l" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready). Defaults to 1 bar.">Pause</label><select id="thruPause" class="mini" title="Bars of rest before each new key (the metronome and drums keep time, and the next key is shown so you can get ready). Defaults to 1 bar."><option value="0">None</option><option value="1">1 bar</option><option value="2">2 bars</option></select>
-        <label class="switch" title="Hold the last note of each key to the end of its bar (a semibreve if it starts on beat 1), then the pause. The stave shows the long note, with the bar lines in the right place."><input type="checkbox" id="thruHoldLast" checked title="Hold the last note of each key to the end of its bar (a semibreve if it starts on beat 1), then the pause. The stave shows the long note, with the bar lines in the right place."> <span>Hold last note</span></label></span></div>
+      </div>
       <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="finishRootCtl" hidden title="When you press Stop, finish on the root note instead of stopping at once"><input type="checkbox" id="finishRoot" checked title="When you press Stop, finish on the root note instead of stopping at once"> <span>Finish on root when stopped</span></label></div>
     </div>
     <div class="c-row c-row3">
@@ -519,6 +534,7 @@
     </div>
   </section>
   <div class="stave-wrap c-stave">
+    <div class="patterns-soon" id="patternsSoon" role="note"><p class="ps-h">Patterns</p><p class="ps-p">Patterns that aren’t tied to a scale are coming next.</p><p class="ps-s">For thirds, groups, bebop and other patterns played on a scale, choose <b>Scales</b>, then pick the pattern in the play area.</p></div>
     <div id="countdown" class="countdown" hidden aria-live="assertive"></div>
         <div id="nextKey" class="next-key" hidden aria-live="polite"></div>
           <div id="loopPrompt" class="loop-prompt" hidden role="status"></div>
@@ -691,9 +707,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=15"></script>
-<script src="scale-playlist.js?v=15"></script>
-<script src="longtones.js?v=15"></script>
+<script src="app.js?v=16"></script>
+<script src="scale-playlist.js?v=16"></script>
+<script src="longtones.js?v=16"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -776,8 +792,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=15"></script>
-<script src="bridge.js?v=15"></script>
+<script src="help.js?v=16"></script>
+<script src="bridge.js?v=16"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

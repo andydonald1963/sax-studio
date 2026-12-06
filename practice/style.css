@@ -3529,7 +3529,7 @@ body.sleeve-a3 .select-col #settingsFor { order: 2; }
 /* the old add controls stay in the page (ids kept) but are never shown */
 #splAdd, #splAddHow, #splPreset, #splAddHere, #splAddHowHere, .spl-add-row, .spl-top { display: none !important; }
 /* Scales = straight scale, so the pattern menu only shows under Patterns */
-body[data-kind="scales"] .pattern-ctl { display: none !important; }
+body[data-pattern="straight"] #patFullCtl { display: none !important; }
 /* the picker: large choices, one plain line under each. Built to take more rows (Improvisation, Rhythm) later. */
 body.sleeve-a3 .select-col .practise-label { display: none; }
 body.sleeve-a3 .select-col #modeSeg,
@@ -3569,3 +3569,35 @@ body.sleeve-a3 .select-col.spl-on > .pl-list .list.sec-list { max-height: none !
 .lt-ovtip { font-size: .74rem; line-height: 1.3; }
 body[data-lt-kind="over"] .lt-tr { min-height: 34px; }
 body[data-lt-kind="over"] .lt-tr canvas { min-height: 26px; }
+
+/* ================= v16 ================= */
+/* one main Play: it plays the playlist. The separate list Play buttons stay in the page (ids kept) but are hidden. */
+#splPlay { display: none !important; }
+.spl-k .r1 .kplay { flex: 0 0 auto; width: 1.7em; height: 1.7em; padding: 0; font-size: .75em; line-height: 1; cursor: pointer; }
+/* the old "Play through keys" row is gone from view (From and To stay in the page for the code that uses them) */
+.thru-ctl { display: none !important; }
+/* pattern menu in the play area */
+.pattern-bar { display: none; flex: 1 1 100%; align-items: center; gap: .45rem; flex-wrap: wrap; margin: .05rem 0 0; }
+body[data-mode="scales"] .pattern-bar { display: flex; }
+body[data-mode="scales"][data-kind="patterns"] .pattern-bar { display: none; }
+.pattern-bar .pb-k { font: 700 .66rem/1 var(--narrow); letter-spacing: .12em; text-transform: uppercase; }
+.pattern-bar select { min-width: 0; max-width: 20rem; flex: 0 1 auto; }
+.pattern-bar .pb-note { flex: 1 1 12rem; min-width: 0; font: italic .78rem/1.25 var(--serif); opacity: .8; }
+/* the pattern drawn on the plain scale */
+svg .pat-br { stroke: #1F7F86; stroke-width: 2; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+svg .pat-br.faint { opacity: .4; }
+svg text.pat-br-t { stroke: none; fill: #1F7F86; font: 700 9px 'Archivo Narrow', Arial, sans-serif; }
+/* Patterns door: a short note in place of the scale play area */
+.patterns-soon { display: none; }
+body[data-mode="scales"][data-kind="patterns"] .patterns-soon { display: flex; flex-direction: column; justify-content: center; gap: .35rem; position: absolute; inset: 0; z-index: 5; padding: 1.2rem 1.6rem; background: var(--paper, #F7F4EC); color: var(--ink, #111); }
+body[data-mode="scales"][data-kind="patterns"] .c-stave { position: relative; min-height: 14rem; }
+body[data-mode="scales"][data-kind="patterns"] .c-controls .c-row { display: none; }
+body[data-mode="scales"][data-kind="patterns"] .c-stave > :not(.patterns-soon) { visibility: hidden; }
+.patterns-soon .ps-h { margin: 0; font: 400 1.6rem/1 var(--gothic, 'League Gothic', sans-serif); letter-spacing: .05em; text-transform: uppercase; color: #1F7F86; }
+.patterns-soon .ps-p { margin: 0; font: 600 1.05rem/1.3 var(--serif); }
+.patterns-soon .ps-s { margin: 0; font: italic .95rem/1.35 var(--serif); opacity: .8; }
+body.sleeve-a3 .stave-play #playBtn.action::before { white-space: nowrap; }
+.pattern-bar .pb-note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#stave svg path.pat-br { stroke: #1F7F86; stroke-width: 3; fill: none; }
+#stave svg text.pat-br-t { fill: #1F7F86; stroke: none; font-family: 'Archivo Narrow', Arial, sans-serif; font-weight: 700; font-size: 22px; }
+#stave svg .pat-br.faint { opacity: .4; }

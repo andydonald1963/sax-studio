@@ -374,6 +374,7 @@
     return syncChosenList();
   }
   function render() {
+    setTimeout(() => { if (S.setPlayLabel) S.setPlayLabel(); }, 0);
     const gi = activeIndex();
     if (gi >= 0 && items[gi]) activeId = items[gi].id;
     fillType();
@@ -426,6 +427,7 @@
         <span class="spl-n sn" title="Key ${ki + 1} in this group">${ki + 1}:</span>
         <input type="checkbox" data-a="on" ${k.on ? 'checked' : ''} title="Play this key in the list (untick to skip it)">
         <span class="spl-name" data-a="pick" title="${esc(tonicOf(k.key))}: click to show it on the stave (or jump to it while the list plays)">${esc(tonicOf(k.key))}</span>
+        <button type="button" class="spl-ib ib kplay" data-a="kplay" title="Play just this key">▶</button>
         <select class="reps" data-a="kreps" title="How many times to play this key before moving on">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === (k.reps || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>
       </div>
       <div class="r2">
@@ -482,6 +484,7 @@
     else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
     else if (act === 'userandom') setDir(g, 'random', { force: true });
     else if (act === 'followorder') setDir(g, wheelDir(), { force: true });
+    else if (act === 'kplay' && g.kind !== 'longtones' && ki >= 0) playOneKey(g, g.keys[ki]);
     else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
     else if (act === 'gpick' && g.kind !== 'longtones') { if (!P.on) { applyKeyItem(g, tickedKeys(g)[0] || g.keys[0]); render(); } }
     else if (act === 'lpick' && window.__lt) { if (!P.on) window.__lt.openFromList(g); }
@@ -581,11 +584,10 @@
   // ---------- apply & play ----------
   function clickSeg(id, v) { const b = document.querySelector(`#${id} button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); }
   function applyKeyItem(g, k) {
-    if (st.mode !== 'scales') clickSeg('modeSeg', g.pattern === 'straight' ? 'scales' : 'patterns');
+    if (st.mode !== 'scales' || st.scaleKind === 'patterns') clickSeg('modeSeg', 'scales');
     if ($('keySel').value !== k.key) { $('keySel').value = k.key; $('keySel').dispatchEvent(new Event('change')); }
     if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
     if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
-    if (S.setScaleKind) S.setScaleKind(g.pattern === 'straight' ? 'scales' : 'patterns', true);
     if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
     S.setTempo(k.tempo != null ? k.tempo : g.tempo);
     if (P.on) { st.loopMode = 'off'; S.clearLoop(); st.thruKeys = 1; S.syncThru(); }
@@ -606,6 +608,20 @@
     applyKeyItem(it.g, it.k);
     st.countIn = (P.rep === 0) ? P.saved.countIn : 0;
     render(); status();
+    S.startPlayback();
+  }
+  // The main Play button (and Space) plays the playlist: all ticked keys in order. A single key plays from its own ▶.
+  function mainPlay() {
+    if (P.on) { stopList('Stopped'); return true; }
+    if (S.isPlaying()) return false;          // one key is playing from its ▶: let the normal Stop handle it
+    if (queue().length) { play(); return true; }
+    return false;
+  }
+  function playOneKey(g, k) {
+    if (P.on) { stopList('Stopped'); }
+    if (S.isPlaying()) { S.stopPlayback(); return; }
+    applyKeyItem(g, k);
+    cursor = qIndex(items.indexOf(g), g.keys.indexOf(k)); render();
     S.startPlayback();
   }
   function play() {
@@ -708,7 +724,7 @@
     const col = $('selectCol');
     col.classList.toggle('spl-on', listOn);
     col.classList.toggle('spl-prefs', prefsOn);
-    $('splPanel').hidden = !(listOn && st.mode === 'scales');
+    $('splPanel').hidden = !(listOn && st.mode === 'scales' && st.scaleKind !== 'patterns');
     const block = $('settingsBlock');
     if (block) block.hidden = !prefsOn;
     $('splTabList').classList.toggle('on', listOn);
@@ -730,13 +746,14 @@
     const none = $('plNone'); if (!none) return;
     const listOn = $('selectCol').classList.contains('spl-on');
     const card = st.mode === 'chords' ? $('chordInvCard') : null;
-    const empty = listOn && st.mode === 'chords' && !!card && card.hidden;
+    const soon = listOn && st.mode === 'scales' && st.scaleKind === 'patterns';
+    const empty = soon || (listOn && st.mode === 'chords' && !!card && card.hidden);
     none.hidden = !empty;
-    if (empty) none.textContent = 'This chord view has no playlist. Choose a single chord under Settings to list its inversions here.';
+    if (empty) none.textContent = soon ? 'Patterns that aren’t tied to a scale are coming next.' : 'This chord view has no playlist. Choose a single chord under Settings to list its inversions here.';
   }
   if ($('chordInvCard') && window.MutationObserver) new MutationObserver(syncPlNone).observe($('chordInvCard'), { attributes: true, attributeFilter: ['hidden'] });
   // choosing something on the Practise tab moves straight to its playlist
-  $('modeSeg').addEventListener('click', (e) => { if (e.target.closest('button')) tab(true); });
+  $('modeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b && b.dataset.v !== 'patterns') tab(true); else if (b) tab(false); });
   $('splTabSet').addEventListener('click', () => tab(false));
   $('splTabList').addEventListener('click', () => tab(true));
   if ($('splTabPrefs')) $('splTabPrefs').addEventListener('click', () => tab('prefs'));
@@ -751,6 +768,7 @@
   if ($('patternSel')) $('patternSel').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
   ['formSeg', 'dimSeg'].forEach((id) => { const n = $(id); if (n) n.addEventListener('click', afterUi(() => syncChosenList({ metaOnly: true }))); });
   if ($('kwOrderSeg')) $('kwOrderSeg').addEventListener('click', afterUi(() => syncChosenList({ reorder: true })));
+  if ($('thruDir')) $('thruDir').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
   if ($('upDown')) $('upDown').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
 
   load(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
@@ -765,7 +783,7 @@
     items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
-    tab, syncPlNone, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
+    tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
   };
 })();

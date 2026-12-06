@@ -339,7 +339,7 @@
     const na = rot(all);
     na.dirs = rot(all.dirs); na.grace = rot(all.grace); na.spell = rot(all.spell);
     const nUp = Math.max(1, upLen - k);
-    return { ...sq, all: na, up: na.slice(0, nUp), down: na.slice(nUp), rootStart: k };
+    return { ...sq, all: na, up: na.slice(0, nUp), down: na.slice(nUp), rootStart: k, groupEnd: sq.groupEnd != null ? (sq.cyclic ? na.length : Math.max(0, sq.groupEnd - k)) : sq.groupEnd };
   }
   function rawScaleSequence() {
     // Written midi numbers. Straight: lowest scale note -> highest -> back down -> up to the nearest root.
@@ -354,7 +354,7 @@
     const n = u.length;
     const r = u.findIndex((m) => mod(m, 12) === rootPcOf(state.key));
     const tail = r > 0 ? u.slice(1, r + 1) : [];
-    let up, down;
+    let up, down, thirdsEnd = null;
     if (state.loopMode === 'cont') {
       // Continuous: one seamless cycle with no root tail; the last note leads straight back into the first.
       if (state.pattern === 'thirds') {
@@ -375,12 +375,13 @@
       up = []; for (let i = 0; i + g < n; i++) up.push(u[i], u[i + g]);
       down = [];
       // the ascent ends on the top note, so the descent starts a step below it (7-5, 6-4 …) – no repeated pitch
-      if (state.upDown) { for (let j = n - 2; j >= g; j--) down.push(u[j], u[j - g]); down = down.concat(tail); }
+      if (state.upDown) { for (let j = n - 2; j >= g; j--) down.push(u[j], u[j - g]); thirdsEnd = up.length + down.length; down = down.concat(tail); }
+      else thirdsEnd = up.length;
     } else {
       up = u.slice();
       down = state.upDown ? u.slice(0, -1).reverse().concat(tail) : [];
     }
-    seqCache = finishSeq({ notes: u, up, down, all: up.concat(down) }, null, null, state.pattern === 'thirds' ? 2 : 1);
+    seqCache = finishSeq({ notes: u, up, down, all: up.concat(down), groupEnd: thirdsEnd }, null, null, state.pattern === 'thirds' ? 2 : 1);
     seqCacheKey = ck;
     return seqCache;
   }
@@ -391,6 +392,7 @@
       for (let i = sq.all.length - 1; i > sq.up.length && sq.all[i] > sq.all[i - 1]; i--) sq.all.dirs[i] = 1;
     }
     sq.all.grace = grace;
+    sq.groupLen = groupLen;
     sq.all.spell = null;
     // chromatic leaps (thirds, fourths …) are spelt as real intervals from the group's first note
     // (C–E♭ not C–D♯; A♯–C♯), the first note following "sharps up, flats down"
@@ -429,6 +431,7 @@
     for (let i = -mn; i + mx < n; i += step) push(cell.map((c) => u[i + deg(c)] + semi(c)), 1);
     const upLen = out.length;
     const cont = state.loopMode === 'cont';
+    let gEnd = out.length;
     if (state.upDown || cont) {
       const downGroups = [];
       if (P.mirror === false) for (let i = n - 1 - mx; i + mn >= 0; i -= step) downGroups.push(cell.map((c) => u[i + deg(c)] + semi(c)));
@@ -437,6 +440,7 @@
       const first = out.slice(0, cell.length).join();
       while (cont && downGroups.length > 1 && (downGroups[downGroups.length - 1].join() === first || downGroups[downGroups.length - 1].slice(-1)[0] === out[0])) downGroups.pop();
       downGroups.forEach((g) => push(g, -1));
+      gEnd = out.length;
       if (!cont) {
         // step to the nearest root
         const rootPc = rootPcOf(state.key);
@@ -459,8 +463,83 @@
       const rootPc = rootPcOf(state.key);
       grace = out.map((m) => { const g = P.grace[mod(m - rootPc, 12)]; return g === undefined ? null : m + g; });
     }
-    const sq = { notes: u, up: out.slice(0, upLen), down: out.slice(upLen), all: out, cyclic: cont };
+    const sq = { notes: u, up: out.slice(0, upLen), down: out.slice(upLen), all: out, cyclic: cont, groupEnd: gEnd };
     return finishSeq(sq, dirs, grace, cell.length);
+  }
+  // ---------- v16: a pattern drawn on the plain scale ----------
+  // The stave keeps the plain scale (up and back down, crotchets). The pattern that is played is mapped note by
+  // note onto it, and a bracket joins the notes of the current group. Playback still uses the pattern's own sequence.
+  let ovCache = null, ovCacheKey = '';
+  function plainSequence() {
+    const P = curPattern();
+    const P2 = { ...P, cell: [0], chromCell: null, step: 1, grace: null, mirror: true };
+    const sq = patternSequence(P2);
+    return state.startRoot ? rootStart(sq, 1) : sq;
+  }
+  function patternOverlay() {
+    if (state.mode !== 'scales' || !state.key || state.pattern === 'straight' || state.patFull) return null;
+    const ck = JSON.stringify([state.key, formOf(state.key), state.pattern, state.upDown, state.altissimo, state.loopMode, state.startRoot, state.chromSpell]);
+    if (ovCacheKey === ck) return ovCache;
+    ovCacheKey = ck; ovCache = null;
+    const pa = scaleSequence(), L = pa.groupLen || 1;
+    if (L < 2) return null;
+    const pl = plainSequence();
+    const gEnd = pa.groupEnd != null ? pa.groupEnd : pa.all.length;
+    let ts = pl.all.length;
+    if (!pl.cyclic) while (ts - 1 >= pl.up.length && pl.all.dirs[ts - 1] === 1 && ts - 1 > pl.up.length - 1) ts--;
+    if (ts < pl.up.length) ts = pl.up.length;
+    const find = (m, lo, hi) => { for (let j = lo; j < hi; j++) if (pl.all[j] === m) return j; return -1; };
+    const map = [];
+    for (let i = 0; i < pa.all.length; i++) {
+      const m = pa.all[i];
+      let j;
+      if (i >= gEnd && !pa.cyclic) j = find(m, ts, pl.all.length);
+      else if (i < pa.up.length) j = find(m, 0, pl.up.length);
+      else j = find(m, pl.up.length, ts);
+      if (j < 0) j = find(m, 0, pl.all.length);
+      if (j < 0) return null;                   // the pattern uses a note the plain scale does not have: show it in full
+      map.push(j);
+    }
+    ovCache = { map, L, groupEnd: gEnd, pl, n: pa.all.length };
+    return ovCache;
+  }
+  // plain-scale note (display index) -> where to start or end a loop in the pattern
+  function ovLoopIndex(ov, j, which) {
+    let first = -1, last = -1;
+    ov.map.forEach((d, i) => { if (d === j) { if (first < 0) first = i; last = i; } });
+    if (first < 0) return null;
+    if (which === 'start') return first < ov.groupEnd ? Math.floor(first / ov.L) * ov.L : first;
+    return last < ov.groupEnd ? Math.min(ov.groupEnd - 1, Math.floor(last / ov.L) * ov.L + ov.L - 1) : last;
+  }
+  function drawPatternBrackets() {
+    const svg = $('stave') && $('stave').querySelector('svg'); if (!svg) return;
+    svg.querySelectorAll('.pat-br').forEach((n) => n.remove());
+    const ov = patternOverlay(); if (!ov) return;
+    const playing = state.playKey !== null && state.playKey !== undefined;
+    let i = playing ? parseInt(state.playKey, 10) : 0; if (!(i >= 0)) i = 0;
+    if (i >= ov.groupEnd) return;                 // the closing steps back to the root have no bracket
+    const a = Math.floor(i / ov.L) * ov.L, NS = 'http://www.w3.org/2000/svg';
+    const byLine = new Map();
+    for (let k = a; k < Math.min(a + ov.L, ov.groupEnd); k++) {
+      const n = staveNoteEls.find((x) => x.el && x.seqIndex === ov.map[k]); if (!n) continue;
+      const head = n.el.querySelector('.vf-notehead') || n.el, bb = head.getBBox();
+      const arr = byLine.get(n.line) || []; arr.push({ x: bb.x + bb.width / 2, num: k - a + 1 }); byLine.set(n.line, arr);
+    }
+    byLine.forEach((pts, line) => {
+      const box = lineBoxes[line]; if (!box) return;
+      const y = box.y2 - 8;
+      const xs = pts.map((q) => q.x), x1 = Math.min(...xs), x2 = Math.max(...xs);
+      let d = `M ${x1 - 1} ${y} L ${x2 + 1} ${y}`;
+      pts.forEach((q) => { d += ` M ${q.x} ${y - 11} L ${q.x} ${y}`; });
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('class', 'pat-br' + (playing ? '' : ' faint')); path.setAttribute('d', d);
+      svg.appendChild(path);
+      pts.forEach((q) => {
+        const tx = document.createElementNS(NS, 'text');
+        tx.setAttribute('class', 'pat-br pat-br-t' + (playing ? '' : ' faint')); tx.setAttribute('x', q.x); tx.setAttribute('y', y + 21); tx.setAttribute('text-anchor', 'middle');
+        tx.textContent = String(q.num); svg.appendChild(tx);
+      });
+    });
   }
   function chromaticSequence() {
     const up = [];
@@ -616,8 +695,8 @@
     return R.cell.map((d) => { const o = { off, dur: d }; off += d; return o; });
   }
   const isAccent = (rk, beat, j) => (rk === 'crotchets' ? beat % 2 === 1 : j > 0);   // off-beats (2 & 4 for crotchets)
-  function displayEvents(seqAll) {
-    const [rk, R] = rhythmOf();
+  function displayEvents(seqAll, rkOverride) {
+    const [rk, R] = rkOverride ? [rkOverride, RHYTHMS[rkOverride]] : rhythmOf();
     const n = R.cell.length, reps = R.repeat || 1, span = R.span || 1;
     const offs = cellSlots(R).map((x) => x.off);
     const chromAuto = state.key && state.key.mode === 'chrom' && state.chromSpell === 'auto';
@@ -694,8 +773,9 @@
     const thirds = state.pattern === 'thirds';
     const dispKey = concert ? concertKey(k) : k;
     const sigAccs = keySigAccs(dispKey);
-    const seq = scaleSequence();
-    const { evs, R, rk } = displayEvents(seq.all);
+    const ov = patternOverlay();
+    const seq = ov ? ov.pl : scaleSequence();
+    const { evs, R, rk } = displayEvents(seq.all, ov ? 'crotchets' : null);
     const lastEv = evs.length ? evs[evs.length - 1] : null;
     const totalBeats = lastEv ? Math.max(lastEv.beat + 1, Math.ceil(((lastEv.start != null ? lastEv.start : lastEv.beat) + vfBeats(lastEv.vf) - 1e-9) / 4) * 4) : 0;
     const bars = Math.max(1, Math.ceil(totalBeats / 4));
@@ -787,7 +867,7 @@
       }
     });
     const ck = concertKey(k);
-    const pat = (state.pattern !== 'straight' ? ` · ${curPattern().label}` : '') + ` · ${R.label.toLowerCase()}` + (seq.cyclic ? ` · Continuous loop · ${seq.all.length} notes` : '');
+    const pat = (state.pattern !== 'straight' ? ` · ${curPattern().label}${ov ? ' (bracket on the plain scale)' : ''}` : '') + (ov ? '' : ` · ${R.label.toLowerCase()}`) + (seq.cyclic ? ` · Continuous loop · ${seq.all.length} notes` : '');
     $('staveCaption').textContent = (concert
       ? `Concert pitch · ${keyLabel(ck)} (${sigText(ck)})${pat} · grand stave`
       : `Written pitch for tenor sax · ${keyLabel(k)} (${sigText(k)}) = concert ${keyLabel(ck)}${pat}`)
@@ -884,11 +964,15 @@
     if (svg) svg.querySelectorAll('.vf-stavenote.playing').forEach((el) => el.classList.remove('playing'));
     let lit = null;
     if (state.playKey !== null) {
-      lit = staveNoteEls.find((n) => n.el && n.seqIndex != null && `${n.seqIndex}:${n.rep || 0}` === state.playKey);
+      let pk = state.playKey;
+      const ov = state.mode === 'scales' && state.key ? patternOverlay() : null;
+      if (ov) { const di = ov.map[parseInt(pk, 10)]; pk = di == null ? null : `${di}:0`; }
+      lit = pk === null ? null : staveNoteEls.find((n) => n.el && n.seqIndex != null && `${n.seqIndex}:${n.rep || 0}` === pk);
     } else if (state.sounding !== null) {
       lit = staveNoteEls.find((n) => n.el && n.midi === state.sounding);
     }
     if (lit && lit.el) lit.el.classList.add('playing');
+    if (state.mode === 'scales') drawPatternBrackets();
   }
 
   // ---------- loop region ----------
@@ -901,7 +985,9 @@
     svg.querySelectorAll('.loop-region').forEach((n) => n.remove());
     staveNoteEls.forEach((n) => n.el && n.el.classList.remove('loop-edge'));
     if (!state.key) return;
-    const range = loopRange() || (state.loopA !== null ? [state.loopA, state.loopA] : null);
+    let range = loopRange() || (state.loopA !== null ? [state.loopA, state.loopA] : null);
+    const ovl = patternOverlay();
+    if (range && ovl) { const ds = []; for (let i = range[0]; i <= range[1] && i < ovl.map.length; i++) ds.push(ovl.map[i]); range = ds.length ? [Math.min(...ds), Math.max(...ds)] : null; }
     if (!range) {
       if (state.loopMode === 'cont' && lineBoxes[0]) {
         const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
@@ -1023,7 +1109,8 @@
     }
     if (state.mode === 'scales' && hit.seqIndex !== null && (state.arm || e.shiftKey)) {
       // armed button, or Shift-click: the first pick sets the start, and the next click (no Shift needed) sets the end
-      setLoopPoint(state.arm || 'start', hit.seqIndex);
+      const ovc = patternOverlay(), which = state.arm || 'start';
+      setLoopPoint(which, ovc ? (ovLoopIndex(ovc, hit.seqIndex, which) ?? hit.seqIndex) : hit.seqIndex);
       return;
     }
     stopPlayback();
@@ -1606,6 +1693,8 @@
     document.dispatchEvent(new CustomEvent('sax:stop', { detail: { natural: nat } }));
   }
   function togglePlayback() {
+    if (state.mode === 'scales' && state.scaleKind === 'patterns') return;   // the Patterns door has nothing to play yet
+    if (state.mode === 'scales' && window.__spl && window.__spl.mainPlay && window.__spl.mainPlay()) return;   // the main Play plays the playlist
     if (state.mode === 'longtones') { if (window.__lt) window.__lt.toggle(); return; }
     if (!isPlaying()) return startPlayback();   // (also replaces a running standalone metronome)
     // Continuous + "finish on root": the first Stop finishes on the next root; a second Stop is immediate
@@ -1729,11 +1818,13 @@
   const setPlayLabel = () => {
     if (playState === 'metro') return;
     const chordOne = state.mode === 'chords' && !state.drill;
-    $('playBtn').dataset.label = state.mode === 'chords' ? 'Play chord' : state.mode === 'prog' ? 'Play progression' : state.mode === 'scales' ? (state.pattern && state.pattern !== 'straight' ? 'Play pattern' : 'Play scale') : 'Play stave';
+    const nList = (state.mode === 'scales' && state.key && window.__spl && window.__spl.queue) ? window.__spl.queue().length : 0;
+    $('playBtn').dataset.label = state.mode === 'chords' ? 'Play chord' : state.mode === 'prog' ? 'Play progression' : state.mode === 'scales' ? (nList > 0 ? `Play · ${nList} key${nList === 1 ? '' : 's'}` : (state.pattern && state.pattern !== 'straight' ? 'Play pattern' : 'Play scale')) : 'Play stave';
+    $('playBtn').title = nList > 0 ? 'Plays every ticked key in the Playlist, in order, with each key’s repeats, the pause between keys and hold-last setting. The ▶ beside a key plays just that key. Space does the same.' : 'Play or stop what is on the stave (Space)';
     const playingOne = isPlaying() && !chordOne;
     $('playBtn').dataset.state = playingOne ? (state.finishing ? 'finishing' : 'stop') : 'play';
     if (playingOne) $('playBtn').textContent = state.finishing ? '■ Finishing on root… (Space = stop now)' : '■ Stop (Space)';
-    else $('playBtn').textContent = state.mode === 'chords' ? '▶ Play chord (Space)' : state.mode === 'prog' ? `▶ Play ${PROGS[state.prog].label} (Space)` : state.key ? `▶ Play ${keyLabel(state.key)}${openKey(state.key) ? '' : ' scale'} (Space)` : '▶ Play chromatic range (Space)';
+    else $('playBtn').textContent = state.mode === 'chords' ? '▶ Play chord (Space)' : state.mode === 'prog' ? `▶ Play ${PROGS[state.prog].label} (Space)` : state.key ? (nList > 0 ? `▶ Play playlist, ${nList} key${nList === 1 ? '' : 's'} (Space)` : `▶ Play ${keyLabel(state.key)}${openKey(state.key) ? '' : ' scale'} (Space)`) : '▶ Play chromatic range (Space)';
     [['playInvBtn', 'inversions'], ['playMtxBtn', 'matrix']].forEach(([id, kind]) => {
       const b = $(id); if (!b) return;
       b.dataset.state = 'play';
@@ -1799,7 +1890,8 @@
   $('accents').addEventListener('change', (e) => { state.accents = e.target.checked; drawStave(); });
   // Play through keys: From = the selected key's number round the wheel; To sets how many keys (saved as a count,
   // so a fresh load still opens on C major and the range follows whatever key you pick).
-  try { state.thruKeys = Math.min(12, Math.max(1, +localStorage.getItem('saxStudio.thruKeys') || 1)); } catch (e) { /* storage blocked */ }
+  // v16: the From/To range is no longer in the page; which keys play comes from the ticks in the Playlist
+  state.thruKeys = 1;
   const saveThru = () => { try { localStorage.setItem('saxStudio.thruKeys', String(state.thruKeys)); } catch (err) { /* storage blocked */ } };
   $('thruFrom').addEventListener('change', (e) => {
     const n = +e.target.value, step = wheelStep();
@@ -1829,6 +1921,12 @@
     stopPlayback();
     state.thruDir = e.target.value === 'flats' ? 'flats' : 'sharps';
     try { localStorage.setItem('saxStudio.thruDir', state.thruDir); } catch (err) { /* storage blocked */ }
+    // keep the Order buttons under the wheel in step: sharps = Fifths, flats = Fourths (Chromatic stays Chromatic: up or down)
+    const wo = window.__keyWheel && window.__keyWheel.order();
+    if (wo && wo !== 'chrom') {
+      const want = state.thruDir === 'flats' ? 'fourths' : 'fifths';
+      if (wo !== want) { const b = $(want === 'fourths' ? 'kwOrderFourths' : 'kwOrderFifths'); if (b) b.click(); }
+    }
     syncThru({ jump: true });
   });
   try {
@@ -2103,9 +2201,24 @@
     // suggestions: the rhythm follows the pattern on Auto; the drum groove switches to the matching style
     if (P.drums && typeof setDrumStyle === 'function') setDrumStyle(P.drums);
     $('swingCtl').hidden = rhythmOf()[0] !== 'swing';
-    if (state.pattern !== 'straight') { state.lastPattern = state.pattern; if (state.scaleKind !== 'patterns') setScaleKind('patterns', true); }
+    if (state.pattern !== 'straight') state.lastPattern = state.pattern;
+    syncPatternPick();
     refreshAll();
   });
+  $('patternPick').addEventListener('change', (e) => {
+    const sel = $('patternSel'); if (!sel) return;
+    sel.value = e.target.value;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  try { state.patFull = localStorage.getItem('saxStudio.patFull') === '1'; } catch (e) { state.patFull = false; }
+  if ($('patShowFull')) {
+    $('patShowFull').checked = !!state.patFull;
+    $('patShowFull').addEventListener('change', (e) => {
+      state.patFull = e.target.checked;
+      try { localStorage.setItem('saxStudio.patFull', state.patFull ? '1' : '0'); } catch (err) { /* storage blocked */ }
+      syncPatternPick(); refreshAll();
+    });
+  }
   seg('chromSpellSeg', (v) => { state.chromSpell = v; refreshAll(); });
   $('keySel').addEventListener('change', (e) => {
     stopPlayback();
@@ -4488,8 +4601,8 @@
   }
 
   // ---------- mode, chord, progression and drum controls ----------
-  // Scales and Patterns are two doors into the same scale mode: Scales is the straight scale (the pattern
-  // is fixed), Patterns shows the pattern menu. `quiet` only updates the labels, not the pattern.
+  // Scales covers every scale pattern (the pattern menu sits in the play area). The Patterns door is kept for
+  // patterns that are not tied to a scale: for now it shows a short note instead of the scale play area.
   const MODE_NAMES = { scales: 'Scales', patterns: 'Patterns', chords: 'Chords', longtones: 'Sound', prog: 'Progressions' };
   function pickerValue() { return state.mode === 'scales' ? state.scaleKind : state.mode; }
   function syncModeButtons() {
@@ -4497,25 +4610,35 @@
     document.querySelectorAll('#modeSeg button').forEach((b) => { const on = b.dataset.v === v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
     document.body.dataset.kind = state.scaleKind;
     const sf = $('settingsFor'); if (sf) sf.textContent = `Options for ${MODE_NAMES[v] || ''}`;
-    const sel = $('patternSel');
-    if (sel) { const o = sel.querySelector('option[value="straight"]'); if (o) o.hidden = state.scaleKind === 'patterns'; }
+    if ($('scalesCard')) $('scalesCard').hidden = state.mode !== 'scales' || state.scaleKind === 'patterns';
+    syncPatternPick();
   }
-  function setScaleKind(kind, quiet) {
+  function setScaleKind(kind) {
     kind = kind === 'patterns' ? 'patterns' : 'scales';
     state.scaleKind = kind;
-    if (!quiet) {
-      if (kind === 'scales' && state.pattern !== 'straight') state.lastPattern = state.pattern;
-      const want = kind === 'scales' ? 'straight' : (state.pattern !== 'straight' ? state.pattern : (state.lastPattern && state.lastPattern !== 'straight' ? state.lastPattern : 'thirds'));
-      if (state.pattern !== want) {
-        const sel = $('patternSel'); sel.value = want;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        state.scaleKind = kind;
-      }
-    }
     syncModeButtons();
   }
+  // the play-area pattern menu mirrors the Settings pattern menu
+  function syncPatternPick() {
+    const pick = $('patternPick'), sel = $('patternSel'); if (!pick || !sel) return;
+    if (!pick.options.length) pick.innerHTML = sel.innerHTML;
+    if (pick.value !== state.pattern) pick.value = state.pattern;
+    [...pick.options].forEach((o) => { const d = !!(sel.querySelector(`option[value="${o.value}"]`) || {}).disabled; if (o.disabled !== d) o.disabled = d; });
+    document.body.dataset.pattern = state.pattern === 'straight' ? 'straight' : 'pattern';
+    const note = $('patternNote');
+    if (note) {
+      let txt = '';
+      if (state.key && state.pattern !== 'straight') {
+        const ov = patternOverlay();
+        if (ov) txt = ov.L === 2 ? 'Bracket = each pair of notes.' : `Bracket = each group of ${ov.L}, numbered in playing order. It moves along the scale.`;
+        else if (state.patFull) txt = 'Showing every note of the pattern.';
+        else if ((scaleSequence().groupLen || 1) >= 2) txt = 'Uses notes outside the scale, so every note is shown.';
+      }
+      if (note.textContent !== txt) note.textContent = txt;
+    }
+  }
   function applyMode() {
-    $('scalesCard').hidden = state.mode !== 'scales';
+    $('scalesCard').hidden = state.mode !== 'scales' || state.scaleKind === 'patterns';
     $('chordsCard').hidden = state.mode !== 'chords';
     $('progCard').hidden = state.mode !== 'prog';
     if ($('progListCard')) $('progListCard').hidden = state.mode !== 'prog';
@@ -4535,7 +4658,9 @@
   seg('modeSeg', (v) => {
     const kind = v === 'patterns' ? 'patterns' : v === 'scales' ? 'scales' : null;
     if (kind) v = 'scales';
-    stopPlayback(); state.mode = v; state.playKey = null; applyMode();
+    stopPlayback(); state.mode = v; state.playKey = null;
+    if (kind) state.scaleKind = kind;
+    applyMode();
     if (kind) setScaleKind(kind);
     if (v !== 'scales') loadBank('piano').catch((err) => console.error(err));
     if (v === 'prog' && !$('progFrom').options.length) fillBarRange();
@@ -4986,7 +5111,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, setScaleKind, syncModeButtons, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
+    applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
