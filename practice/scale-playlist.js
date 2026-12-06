@@ -744,7 +744,7 @@
     if (gi >= 0 && items[gi]) activeId = items[gi].id;
     fillType();
     const nG = items.length, g = gi >= 0 ? items[gi] : null;
-    $('splCount').textContent = nG ? '(' + nG + ')' : '';
+    if ($('splCount')) { $('splCount').textContent = ''; $('splCount').hidden = true; }
     $('splEmpty').hidden = nG > 0;
     const now = playingAt();
     list.innerHTML = !g ? '' : (g.kind === 'longtones' ? renderLong(g, gi, now) : renderGroup(g, gi, now));

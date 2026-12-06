@@ -909,7 +909,53 @@
     return parts.length ? parts : [{ vf: 'q', beats: 1 }];
   }
   function shouldHoldLast() {
-    return !!(state.thruHoldLast && state.loopMode !== 'cont' && !loopRange());
+    // The stave always shows the final root held to the barline (a section loop keeps its own ending).
+    // Playback holds that note only when the run actually ends, not while a key is repeating.
+    return !!(state.thruHoldLast !== false && !loopRange());
+  }
+  // Steps along the scale from fromMidi to the nearest root (exclusive of fromMidi, inclusive of the root).
+  function stepsToNearestRoot(fromMidi, u, rootPc) {
+    if (fromMidi == null || !u || !u.length) return [];
+    if (mod(fromMidi, 12) === rootPc) return [];
+    let li = u.indexOf(fromMidi);
+    if (li < 0) li = u.findIndex((m) => m >= fromMidi);
+    if (li < 0) li = u.length - 1;
+    let up = li, dn = li;
+    while (up < u.length && mod(u[up], 12) !== rootPc) up++;
+    while (dn >= 0 && mod(u[dn], 12) !== rootPc) dn--;
+    const target = dn < 0 || (up < u.length && up - li <= li - dn) ? up : dn;
+    const out = [];
+    if (target >= 0 && target < u.length && target !== li) {
+      const step = Math.sign(target - li);
+      for (let j = li + step; ; j += step) {
+        if (u[j] !== (out.length ? out[out.length - 1] : fromMidi)) out.push(u[j]);
+        if (j === target) break;
+      }
+    }
+    return out;
+  }
+  // A copy of the exercise with a short climb or descent to the root if it does not already end there.
+  // Used for the stave (so every key is written ending on a held root) and when a run actually finishes.
+  function endingSequence(sq) {
+    if (!sq || !sq.all || !sq.all.length || !state.key) return sq;
+    const rootPc = startOnPc();
+    const last = sq.all[sq.all.length - 1];
+    const u = sq.notes || notesFromStart(exerciseNotes());
+    const tail = stepsToNearestRoot(last, u, rootPc);
+    if (!tail.length) return sq;
+    const all = sq.all.slice();
+    const dirs = (sq.all.dirs && sq.all.dirs.slice()) || all.map((_, i) => (i < (sq.up ? sq.up.length : all.length) ? 1 : -1));
+    const grace = sq.all.grace ? sq.all.grace.slice() : null;
+    const spell = sq.all.spell ? sq.all.spell.slice() : null;
+    tail.forEach((m) => {
+      const prev = all[all.length - 1];
+      all.push(m);
+      dirs.push(m >= prev ? 1 : -1);
+      if (grace) grace.push(null);
+      if (spell) spell.push(null);
+    });
+    all.dirs = dirs; all.grace = grace; all.spell = spell;
+    return { ...sq, all, endingTail: tail.length };
   }
   // Lengthen the last note of a scale to the barline (a semibreve if it starts on beat 1).
   // Extra length is written as one or more tied notes so the rhythms and bar lines stay correct.
@@ -958,7 +1004,8 @@
     const sigAccs = keySigAccs(dispKey);
     const ov = patternOverlay();
     const seq = ov ? ov.pl : scaleSequence();
-    const { evs, R, rk } = displayEvents(seq.all, ov ? 'crotchets' : null);
+    const shown = endingSequence(seq);
+    const { evs, R, rk } = displayEvents(shown.all, ov ? 'crotchets' : null);
     const lastEv = evs.length ? evs[evs.length - 1] : null;
     const totalBeats = lastEv ? Math.max(lastEv.beat + 1, Math.ceil(((lastEv.start != null ? lastEv.start : lastEv.beat) + vfBeats(lastEv.vf) - 1e-9) / 4) * 4) : 0;
     const bars = Math.max(1, Math.ceil(totalBeats / 4));
@@ -1641,7 +1688,16 @@
     if (segs && segs[0]) seq = segs[0].seq;
     if (segs && segs[0] && segs[0].reps) passLeft = Math.max(1, segs[0].reps) - 1;
     let next = peekable(makeIterator(seq, !!segs));
-    const holding = () => !!(holdLast && state.loopMode !== 'cont' && !loopRange());
+    let lastMidi = seq && seq.length ? seq[seq.length - 1] : null;
+    const holdingNow = () => {
+      if (loopRange()) return false;
+      if (state.thruHoldLast === false) return false;
+      if (holdLast === false) return false;
+      if (state.finishing) return true;
+      if (segs && moreSegs()) return false;          // another pass or key is coming: do not hold
+      if (!segs && state.loopMode !== 'off') return false;  // a single Continuous/Whole loop is still going
+      return true;
+    };
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
     let rootPc = scale ? rootPcOf(segs && segs[0] ? segs[0].key : state.key) : null;
     const curRef = () => (segs && segs[segI]) ? segs[segI] : null;
@@ -1665,6 +1721,7 @@
       return wrap ? 0 : null;
     };
     const moreSegs = () => {
+      if (state.finishing) return false;               // Finish on root: do not start the next key
       const list = pull();
       if (!list || !list.length) return false;          // every key unticked: finish this pass and stop
       if (passLeft > 0) return true;                    // this key still has repeats
@@ -1693,14 +1750,20 @@
     const finishKey = (time, e, atBar) => {
       const staying = passLeft > 0;
       nextI = peekNext();
-      if (nextI === null || nextI === undefined) { done = true; nextI = null; waitUntil = null; return; }
+      if (nextI === null || nextI === undefined) { done = true; nextI = null; waitUntil = null; return false; }
+      const nxt = segs[nextI];
+      const sameKey = staying || (curRef() && nxt && ((curRef().id && nxt.id === curRef().id) || nxt.value === curRef().value));
+      // Continuous, or another pass of the same key: go straight on, no pause and no wait for a barline.
+      const seamless = state.loopMode === 'cont' || sameKey;
       if (staying) passLeft -= 1;
-      else {
-        const nxt = segs[nextI];
-        passLeft = nxt && nxt.reps ? Math.max(1, nxt.reps) - 1 : 0;
+      else passLeft = nxt && nxt.reps ? Math.max(1, nxt.reps) - 1 : 0;
+      if (seamless) {
+        waitUntil = e;
+        return true;
       }
       waitUntil = (atBar ? e : e - (e % 4) + 4) + 4 * pauseBars;
-      if (draw && pauseBars > 0 && !staying) { const sg = segs[nextI]; if (sg) Tone.getDraw().schedule(() => showNextKey(sg), time); }
+      if (draw && pauseBars > 0 && !staying) { if (nxt) Tone.getDraw().schedule(() => showNextKey(nxt), time); }
+      return false;
     };
     const advance = (time) => {
       const same = segs && nextI != null && segs[nextI] && curRef() && (segs[nextI].id === curRef().id);
@@ -1746,20 +1809,32 @@
         if (Math.floor(slots[j].off + 1e-9) !== cp) continue;
         let idx, rep;
         let lastOfKey = false;
-        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; lastOfKey = holding() && next.peek() === null; }
+        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; lastOfKey = holdingNow() && next.peek() === null && !moreSegs(); }
         else {
           if (stopAfterRoot) { done = true; break; }
           idx = next.next(); rep = 0;
+          if (idx === null && scale && lastMidi != null && rootPc != null && mod(lastMidi, 12) !== rootPc && (state.finishing || !moreSegs())) {
+            // The cycle ran out short of the root (common on F♯ and B, where the range starts mid-scale): walk to it, then hold.
+            const u = notesFromStart(exerciseNotes());
+            const extra = stepsToNearestRoot(lastMidi, u, rootPc);
+            if (extra.length) {
+              seq = extra;
+              next = peekable(makeIterator(seq, true));
+              idx = next.next();
+            }
+          }
           if (idx === null && moreSegs()) {
-            // this key is finished: the next one comes in on the barline (straight away if this is one)
+            // this key is finished: the next pass starts on the very next beat when the join is seamless
             const atBar = e % 4 === 0 && cp === 0 && j === 0;
-            finishKey(time, e, atBar);
-            if (atBar && pauseBars === 0) { advance(time); idx = next.next(); }
+            const seamless = finishKey(time, e, atBar);
+            if (seamless) { advance(time); idx = next.next(); }
             else break;
           }
           if (idx === null) { done = true; break; }
           if ((R.repeat || 1) > 1) pendingRep = { idx, rep: 1 };
-          lastOfKey = holding() && !pendingRep && next.peek() === null;
+          const midiNow = seq[idx];
+          const finishingRoot = !!(state.finishing && scale && midiNow != null && rootPc != null && mod(midiNow, 12) === rootPc && !pendingRep);
+          lastOfKey = (finishingRoot || (holdingNow() && next.peek() === null && !moreSegs())) && !pendingRep;
         }
         const t = time + (slots[j].off - cp) * spb;
         const startBeat = e - cp + slots[j].off;
@@ -1771,7 +1846,8 @@
         const gr = rep === 0 && seq.grace ? seq.grace[idx] : null;
         if (gr !== null && gr !== undefined) { const gd = Math.min(0.06, d * 0.3); play(gr, gd, t - gd, vel * 0.7); if (log) log.push({ kind: 'grace', t: t - gd, beat: e - cp + slots[j].off, midi: gr, idx }); }
         play(midi, d * 0.95, t, vel);
-        if (log) log.push({ kind: 'note', t, beat: e - cp + slots[j].off, midi, idx, seg: segI });
+        lastMidi = midi;
+        if (log) log.push({ kind: 'note', t, beat: e - cp + slots[j].off, midi, idx, seg: segI, durBeats: d / spb, lastOfKey: !!lastOfKey });
         if (state.finishing && scale && mod(midi, 12) === rootPc && !pendingRep) stopAfterRoot = true;
         if (draw) {
           const key = `${idx}:${rep}`;
@@ -1817,7 +1893,7 @@
     state.finishing = false;
     const pauseBars = segs ? (state.loopMode === 'cont' ? 0 : state.thruPause) : 0;
     loop = createRun({
-      tr: transport, seq, scale: !!state.key, segs, getSegs, random: !listRun && state.thruRandom, pauseBars, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont'), countIn: state.countIn, draw: true, getTempo: () => state.tempo,
+      tr: transport, seq, scale: !!state.key, segs, getSegs, random: !listRun && state.thruRandom, pauseBars, holdLast: state.thruHoldLast !== false, countIn: state.countIn, draw: true, getTempo: () => state.tempo,
       play: (midi, d, t, v) => sampler && sampler.triggerAttackRelease(toneNote(midi), d, t - prerollFor(midi).pre, v),
       clickFn: (t, accent) => clickOn(click, t, accent),
       drum: (time, e, spb) => drumBeat(time, e, spb, liveEmit),
@@ -2018,11 +2094,11 @@
   }
 
   // ---------- offline timing test (renders the real engine faster than real time) ----------
-  async function timingTest({ legacy = false, tempo, tempo2 = null, changeBeat = null, seconds = 8, countIn = 4, metro = true, alternate = true, thru = 0, random = false, pause = 0 }) {
+  async function timingTest({ legacy = false, tempo, tempo2 = null, changeBeat = null, seconds = 8, countIn = 4, metro = true, alternate = true, thru = 0, random = false, pause = 0, segs: segsIn = undefined }) {
     await loadTone(state.tone);
     const seq = state.key ? scaleSequence().all : chromaticSequence();
     const thruWas = state.thruKeys; if (thru) state.thruKeys = thru;
-    const segs = thru ? thruSegs() : null; state.thruKeys = thruWas;
+    const segs = segsIn !== undefined ? segsIn : (thru ? thruSegs() : null); state.thruKeys = thruWas;
     if (segs && random) shuffleInPlace(segs);
     // legacy = the round-5 sound path (untrimmed samples, 25 ms linear attack, triggered 5 ms after the beat) for comparison
     const bufs = legacy ? rawBufs[state.tone] : trimmed[state.tone];
@@ -2050,7 +2126,7 @@
         const c = makeClick(); c.connect(merger, 0, 0);
         clickFn = (t, accent) => clickOn(c, t, accent);
       }
-      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, random, pauseBars: segs ? pause : 0, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont') }).start(0);
+      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, random, pauseBars: segs ? pause : 0, holdLast: state.thruHoldLast !== false }).start(0);
       tr.start(0.05);
     }, seconds, CH);
     const sax = (await render('sax')).get();
@@ -2092,7 +2168,7 @@
       maxAbs: +Math.max(...arr.map(Math.abs)).toFixed(2), mean: +(arr.reduce((a, v) => a + v, 0) / arr.length).toFixed(2) } : null;
     // scheduling error: the times the engine asked for vs the grid
     const sched = log.filter((ev) => ev.kind !== 'grace').map((ev) => (ev.t - grid(ev.beat + countIn)) * 1000);
-    return { noteDetail, notes: stats(noteErr), clicks: stats(clickErr), scheduling: stats(sched), loggedNotes: log.filter((e) => e.kind === 'note').map((e) => e.midi), loggedIdx: log.filter((e) => e.kind === 'note').map((e) => e.idx), loggedNotesFull: log.filter((e) => e.kind === 'note').map((e) => ({ midi: e.midi, beat: e.beat, seg: e.seg, err: +((e.t - grid(e.beat + countIn)) * 1000).toFixed(2) })), segKeys: segs ? segs.map((x) => x.label) : null, keyChanges: log.keyLog || [] };
+    return { noteDetail, notes: stats(noteErr), clicks: stats(clickErr), scheduling: stats(sched), loggedNotes: log.filter((e) => e.kind === 'note').map((e) => e.midi), loggedIdx: log.filter((e) => e.kind === 'note').map((e) => e.idx), loggedNotesFull: log.filter((e) => e.kind === 'note').map((e) => ({ midi: e.midi, beat: e.beat, seg: e.seg, idx: e.idx, t: e.t, durBeats: e.durBeats, lastOfKey: e.lastOfKey, err: +((e.t - grid(e.beat + countIn)) * 1000).toFixed(2) })), segKeys: segs ? segs.map((x) => x.label) : null, keyChanges: log.keyLog || [] };
   }
 
   const setPlayLabel = () => {
@@ -5525,7 +5601,7 @@
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
-    scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
+    scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

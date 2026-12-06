@@ -3522,6 +3522,7 @@ body:not([data-mode="chords"]) .select-col #chordInvCard,
 body:not([data-mode="prog"]) .select-col #progListCard,
 body:not([data-mode="longtones"]) .select-col #ltListCard { display: none !important; }
 body:not([data-mode="scales"]) #splCount { display: none; }
+#splCount { display: none !important; }
 /* Settings tab: the options of the current mode, then the general settings */
 .select-col.spl-prefs > :not(.spl-tabs):not(#settingsBlock):not(.mode-card):not(#settingsFor) { display: none !important; }
 body.sleeve-a3 .select-col #settingsFor { order: 2; }
