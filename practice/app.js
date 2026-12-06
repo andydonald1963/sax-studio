@@ -126,6 +126,7 @@
     current: 67, sounding: null, octBase: 60, midiIs: 'written', ready: false,
     key: null,            // null = single-note mode, else { letter, acc, mode }
     startDeg: 1,         // 1 = the root; 2 = Dorian of a major key, and so on
+    startDegUser: false, // true only after the player picks a mode other than the default
     modesOfKey: false,   // Scale menu: Modes of a key (playlist of the seven modes)
     minorForm: 'natural', dimForm: 'hw', pattern: 'straight', lastPattern: 'thirds', scaleKind: 'scales', upDown: true, tempo: 100,
     chromSpell: 'auto', drumStyle: 'swing',
@@ -371,18 +372,41 @@
     const n = scaleDegrees(k).length;
     return Array.from({ length: n }, (_, i) => ({ short: (DEG_ORD[i] || ((i + 1) + 'th')) + ' degree', label: (DEG_ORD[i] || ((i + 1) + 'th')) + ' degree' }));
   }
-  function startOnInfo() {
-    const k = state.key;
-    if (!k || !(state.startDeg >= 2)) return null;
+  function startOnInfoFor(k, deg) {
+    if (!k || !(deg >= 2)) return null;
     const degs = scaleDegrees(k);
     if (degs.length < 2) return null;
-    const i = Math.min(state.startDeg, degs.length) - 1;
+    const i = Math.min(deg, degs.length) - 1;
     const d = degs[i];
     const cycle = startOnCycle(k);
     const nm = cycle[i] || { short: (DEG_ORD[i] || ((i + 1) + 'th')) + ' degree', label: (DEG_ORD[i] || ((i + 1) + 'th')) + ' degree' };
+    const fromName = tonicName({ letter: d.letter, acc: d.acc, mode: 'major' });
+    const modeShort = nm.short || nm.label;
+    const modeTitle = fromName + ' ' + modeShort; // "D Dorian" stays on one line; the mode's own root, never the parent key
     const modeKey = { letter: d.letter, acc: d.acc, mode: nm.id || k.mode };
-    const title = tonicName(modeKey) + ' ' + (nm.short || nm.label);
-    return { i, deg: d, nm, modeKey, parentTitle: scaleTitle(k), title };
+    return {
+      i, deg: d, nm, modeKey, fromName, modeShort, modeTitle,
+      parentTitle: scaleTitle(k),
+      title: modeTitle,
+      headingLine: 'starting on ' + fromName + ' · ' + modeTitle,
+      badge: modeTitle,
+    };
+  }
+  function startOnInfo() {
+    return startOnInfoFor(state.key, state.startDeg);
+  }
+  function setStartDeg(deg, opts) {
+    opts = opts || {};
+    const n = Math.max(1, Math.min(7, Math.round(+deg || 1)));
+    state.startDeg = n;
+    if (opts.user) state.startDegUser = n >= 2;
+    try {
+      localStorage.setItem('saxStudio.startDeg', String(state.startDeg));
+      localStorage.setItem('saxStudio.startDegUser', state.startDegUser ? '1' : '0');
+    } catch (e) { /* storage blocked */ }
+    if (typeof fillStartOn === 'function') fillStartOn();
+    if (window.__spl && typeof window.__spl.render === 'function') window.__spl.render();
+    if (window.__keyWheel && typeof window.__keyWheel.render === 'function') window.__keyWheel.render();
   }
   function startOnPc() {
     const info = startOnInfo();
@@ -404,10 +428,13 @@
     if (!show) return;
     const cycle = startOnCycle(k);
     const degs = scaleDegrees(k);
+    const parentNm = (k.mode === 'major') ? (tonicLabel(k) + ' major') : scaleTitle(k);
     const html = cycle.map((nm, i) => {
       const d = degs[i];
       const tonic = d ? tonicName({ letter: d.letter, acc: d.acc, mode: 'major' }) : '';
-      const label = (DEG_ORD[i] || ((i + 1) + 'th')) + ' · ' + (nm.label || nm.short) + (tonic && i > 0 ? ' (' + tonic + ')' : '');
+      const label = (i === 0)
+        ? (parentNm + (tonic ? ' (from ' + tonic + ')' : ''))
+        : (tonic ? (tonic + ' ' + (nm.short || nm.label)) : (nm.short || nm.label));
       return `<option value="${i + 1}">${label}</option>`;
     }).join('');
     if (sel.innerHTML !== html) sel.innerHTML = html;
@@ -693,12 +720,16 @@
       if (titleNext) { kicker = 'Next'; big = titleNext; sub = 'get ready'; }
       else if (!state.key) { kicker = 'Single note'; big = spelledName(writtenSpell(state.current), false); sub = 'concert ' + spelledName(concertSpell(state.current), false); }
       else {
+        const parentW = scaleTitle(state.key), parentC = scaleTitle(concertKey(state.key));
         const so = startOnInfo();
-        const w = so ? so.title : scaleTitle(state.key), c = so ? (tonicName(concertKey(so.modeKey)) + ' ' + so.nm.short) : scaleTitle(concertKey(state.key));
         kicker = state.pattern !== 'straight' ? curPattern().label : (concert ? 'Concert' : 'Scale');
-        big = concert ? c : w;
-        const parent = so ? ('from ' + (concert ? scaleTitle(concertKey(state.key)) : scaleTitle(state.key)) + ' · ') : '';
-        sub = parent + (concert ? 'written ' : 'concert ') + (concert ? (so ? so.title : w) : (so ? (tonicName(concertKey(so.modeKey)) + ' ' + so.nm.short) : c));
+        // The key name stays the main heading; a chosen mode is only a smaller line under it.
+        big = concert ? parentC : parentW;
+        const modeLine = so ? (concert
+          ? ('starting on ' + tonicName(concertKey(so.modeKey)) + ' · ' + tonicName(concertKey(so.modeKey)) + ' ' + so.modeShort)
+          : so.headingLine) : '';
+        const pitchLine = (concert ? 'written ' : 'concert ') + (concert ? parentW : parentC);
+        sub = modeLine ? (modeLine + '\n' + pitchLine) : pitchLine;
       }
     } else if (state.mode === 'chords' && state.drill) {
       let c = titleChord;
@@ -2319,13 +2350,14 @@
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   });
   try {
+    state.startDegUser = localStorage.getItem('saxStudio.startDegUser') === '1';
     const sd = Math.max(1, Math.min(7, +localStorage.getItem('saxStudio.startDeg') || 1));
-    state.startDeg = sd;
-  } catch (e) { state.startDeg = 1; }
+    // A saved mode only comes back if the player chose it; otherwise start on the 1st (the major key).
+    state.startDeg = state.startDegUser ? sd : 1;
+  } catch (e) { state.startDeg = 1; state.startDegUser = false; }
   if ($('startOnPick')) {
     $('startOnPick').addEventListener('change', (e) => {
-      state.startDeg = Math.max(1, Math.min(7, +e.target.value || 1));
-      try { localStorage.setItem('saxStudio.startDeg', String(state.startDeg)); } catch (err) { /* storage blocked */ }
+      setStartDeg(+e.target.value || 1, { user: true });
       seqCache = null; seqCacheKey = ''; ovCache = null; ovCacheKey = '';
       refreshAll();
     });
@@ -2399,8 +2431,24 @@
     $('keySel').value = v; applyKeyValue(v);
   });
   function applyKeyValue(v) {
+    const prevKey = state.key;
+    const prevVal = prevKey ? (prevKey.mode + ':' + prevKey.letter + ':' + prevKey.acc) : '';
     if (!v) state.key = null;
     else { const [mode, letter, acc] = v.split(':'); state.key = { mode, letter: +letter, acc: +acc }; }
+    const nowVal = state.key ? (state.key.mode + ':' + state.key.letter + ':' + state.key.acc) : '';
+    // Stay on the chosen mode when only the tonic changes (C major + Dorian → G major still Dorian).
+    // If the user left Mode on the default, or the scale type itself changed, go back to the 1st degree.
+    if (nowVal !== prevVal) {
+      const typeChanged = !state.key || !prevKey || state.key.mode !== prevKey.mode;
+      if (!state.startDegUser || typeChanged) {
+        state.startDeg = 1;
+        state.startDegUser = false;
+        try {
+          localStorage.setItem('saxStudio.startDeg', '1');
+          localStorage.setItem('saxStudio.startDegUser', '0');
+        } catch (e) { /* storage blocked */ }
+      }
+    }
     $('minorFormCtl').hidden = !(state.key && state.key.mode === 'minor');
     $('dimFormCtl').hidden = !(state.key && state.key.mode === 'dim');
     $('chromSpellCtl').hidden = !(state.key && state.key.mode === 'chrom');
@@ -2412,6 +2460,8 @@
     $('spellSeg').style.opacity = state.key ? 0.5 : 1;
     if (state.key) state.current = scaleSequence().up[0];
     refreshAll();
+    if (window.__spl && typeof window.__spl.render === 'function') window.__spl.render();
+    if (window.__keyWheel && typeof window.__keyWheel.render === 'function') window.__keyWheel.render();
     if (typeof syncThru === 'function' && !thruHome) syncThru();
   }
   seg('formSeg', (v) => { stopPlayback(); clearLoop(); state.minorForm = v; refreshAll(); });
@@ -2956,7 +3006,7 @@
       + '<p>Improvising is mostly choosing notes that fit the chord that is sounding. If you know the scale that matches the chord, and you can start it from any degree, you have a path through the changes. Patterns teach you to leave the root and still land on chord tones (the 1st, 3rd, 5th and 7th).</p>'
       + chordScaleTableHTML()
       + '<h3>The seven modes of the major scale</h3>'
-      + '<p>Each mode is the major scale started on a different degree. Use <b>Start on</b> in the play area to hear them from one parent key (C major starting on the 2nd is D Dorian). Or choose <b>Modes of a key</b> in the Scale menu to put all seven in the playlist, each tickable.</p>'
+      + '<p>Each mode is the major scale started on a different degree. Use <b>Mode</b> in the play area to hear them from one parent key — the heading stays on that key (in C major, Dorian starts on D). Or choose <b>Modes of a key</b> in the Scale menu to put all seven in the playlist, each tickable.</p>'
       + '<table class="ch-tab tip-scales"><tr><th>Degree</th><th>Mode</th><th>In plain English</th></tr>'
       + '<tr><td>1st</td><td>Ionian (major)</td><td>The ordinary major scale. Fits a maj7 chord.</td></tr>'
       + '<tr><td>2nd</td><td>Dorian</td><td>Minor with a raised 6th. Fits a m7, especially a ii chord.</td></tr>'
@@ -5279,7 +5329,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnPc, fillStartOn, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE,
+    applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,

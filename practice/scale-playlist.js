@@ -37,7 +37,26 @@
     if (k.mode === 'mixo') return 'Mixolydian';
     return (M && M.name) ? M.name.replace(/^./, (c) => c.toUpperCase()) : k.mode;
   };
-  const keyRowName = (g, k) => g && g.modesOf ? `${tonicOf(k.key)} ${modeNameOf(k.key)}` : tonicOf(k.key);
+  const keyRowMain = (g, k) => {
+    if (g && g.modesOf) {
+      const parent = g.start || 'major:0:0';
+      const pk = parseKey(parent);
+      return pk.mode === 'major' ? (tonicOf(parent) + ' major') : (tonicOf(parent) + (pk.mode ? ' ' + modeNameOf(parent) : ''));
+    }
+    const pk = parseKey(k.key);
+    if (pk.mode === 'major') return tonicOf(k.key) + ' major';
+    return tonicOf(k.key);
+  };
+  const keyRowBadge = (g, k) => {
+    if (g && g.modesOf) return tonicOf(k.key) + ' ' + modeNameOf(k.key);
+    if (!(st.startDeg >= 2) || !S.startOnInfoFor) return '';
+    const info = S.startOnInfoFor(parseKey(k.key), st.startDeg);
+    return info ? info.badge : '';
+  };
+  const keyRowName = (g, k) => {
+    const main = keyRowMain(g, k), badge = keyRowBadge(g, k);
+    return badge ? (main + ' · ' + badge) : main;
+  };
   function pickKey(mode, pc) {
     const c = S.keyChoice(mode, pc);
     return c ? c.value : null;
@@ -472,7 +491,7 @@
     }
     const nOn = tickedKeys(g).length, mixed = nOn > 0 && nOn < g.keys.length;
     const litG = now && now.gi === gi;
-    const names = g.keys.filter((k) => k.on).map((k) => keyRowName(g, k)).join(', ') || 'none ticked';
+    const names = g.keys.filter((k) => k.on).map((k) => keyRowMain(g, k)).join(', ') || 'none ticked';
     const fold = g.open ? '▾' : '▸';
     return `<li class="spl-g${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="group" draggable="true">
       <div class="spl-ghd r1">
@@ -508,7 +527,7 @@
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <span class="spl-n sn" title="Key ${ki + 1} in this group">${ki + 1}:</span>
         <input type="checkbox" data-a="on" ${k.on ? 'checked' : ''} title="Play this key in the list (untick to skip it)">
-        <span class="spl-name" data-a="pick" title="${esc(keyRowName(g, k))}: click to show it on the stave (or jump to it while the list plays)">${esc(keyRowName(g, k))}</span>
+        <span class="spl-keyline" data-a="pick" title="${esc(keyRowName(g, k))}: click to show it on the stave (or jump to it while the list plays)"><span class="spl-name">${esc(keyRowMain(g, k))}</span>${keyRowBadge(g, k) ? `<span class="spl-from"> · ${esc(keyRowBadge(g, k))}</span>` : ''}</span>
         <button type="button" class="spl-ib ib kplay" data-a="kplay" title="Play just this key">▶</button>
         <select class="reps" data-a="kreps" title="How many times to play this key before moving on">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === (k.reps || 1) ? ' selected' : ''}>×${n}</option>`).join('')}</select>
       </div>
@@ -690,8 +709,12 @@
           else $('keySel').dispatchEvent(new Event('change'));
         }
         const deg = Math.max(1, g.keys.indexOf(k) + 1);
-        st.startDeg = deg;
-        try { localStorage.setItem('saxStudio.startDeg', String(deg)); } catch (e) { /* storage blocked */ }
+        if (S.setStartDeg) S.setStartDeg(deg, { user: deg >= 2 });
+        else {
+          st.startDeg = deg;
+          st.startDegUser = deg >= 2;
+          try { localStorage.setItem('saxStudio.startDeg', String(deg)); } catch (e) { /* storage blocked */ }
+        }
         if (S.fillStartOn) S.fillStartOn();
         if (S.refreshAll) S.refreshAll();
         if (window.__keyWheel) window.__keyWheel.render();

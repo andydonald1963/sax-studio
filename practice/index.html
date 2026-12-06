@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=17">
-<link rel="stylesheet" href="style.css?v=17">
+<link rel="stylesheet" href="fonts.css?v=18">
+<link rel="stylesheet" href="style.css?v=18">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -505,8 +505,8 @@
           <button type="button" data-v="scale" class="on" title="Keep the plain scale on the stave; the current group is coloured">On scale</button>
           <button type="button" data-v="full" title="Show every note of the pattern on the stave">In full</button>
         </span>
-        <label for="startOnPick" class="pb-k" title="Start the scale on this degree of the parent key. On a major scale, the 2nd degree is Dorian, the 5th is Mixolydian, and so on.">Start on</label>
-        <select id="startOnPick" class="mini" title="Start the scale on this degree of the parent key. C major starting on the 2nd is D Dorian, D to D. The same choice is used for every ticked key in the playlist."></select>
+        <label for="startOnPick" class="pb-k" title="Hear this key starting on a different degree. In C major, Dorian starts on D; the notes stay C major, and the heading stays C major.">Mode</label>
+        <select id="startOnPick" class="mini" title="Hear this key starting on a different degree. The default is the major starting point (C major from C). The same choice is used for every ticked key in the playlist."></select>
         <span class="pb-note" id="patternNote"></span></div>
       <div class="ctl chip scale-only tools-scale thru-ctl" hidden aria-hidden="true"><span class="thru-k">Play through keys:</span>
         <label for="thruFrom" class="thru-l">From</label><select id="thruFrom" class="mini" title="First key: its number round the key wheel (choosing one also selects that key)"></select>
@@ -714,9 +714,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=17"></script>
-<script src="scale-playlist.js?v=17"></script>
-<script src="longtones.js?v=17"></script>
+<script src="app.js?v=18"></script>
+<script src="scale-playlist.js?v=18"></script>
+<script src="longtones.js?v=18"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -790,7 +790,7 @@
 window.__helpOfferKey = 'sax-studio:tour-offered';
 window.__helpSteps = [
   { el: () => document.getElementById('modeSeg'), t: 'What to practise', x: 'Pick Scales, Patterns, Chords, Sound or Progressions. The side panel then jumps to that playlist. Scale type, key, pattern and the other options for what you picked are under Settings. Switch between them any time.' },
-  { el: () => document.getElementById('scalesCard'), t: 'Scale options', x: 'Up and back down, altissimo, a pause between keys, hold last note, and random order. Choose the scale at the top of the Playlist tab, the pattern in the play area, and the key by ticking rows or using Start on.' },
+  { el: () => document.getElementById('scalesCard'), t: 'Scale options', x: 'Up and back down, altissimo, a pause between keys, hold last note, and random order. Choose the scale at the top of the Playlist tab, the pattern and mode in the play area, and the key by ticking rows.' },
   { el: () => document.getElementById('tempo').closest('.ctl') || document.getElementById('tempo'), t: 'Tempo and feel', x: 'Tempo, rhythm, count-in, metronome and Play through keys live here, above the stave.' },
   { el: () => document.getElementById('playBtn'), t: 'Play', x: 'Plays what is on the stave, lighting each note (Space does the same).' },
   { el: () => document.getElementById('splTabList'), t: 'Playlist', x: 'One row per key, inversion, line of the tune or note. Tick the ones to play, drag or use the arrows to reorder, then press Play.' },
@@ -799,8 +799,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=17"></script>
-<script src="bridge.js?v=17"></script>
+<script src="help.js?v=18"></script>
+<script src="bridge.js?v=18"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
@@ -1062,15 +1062,23 @@ window.__helpSteps = [
       if (selLine.getAttribute('d') !== dSel) selLine.setAttribute('d', dSel);
       if (selLine.nextSibling) svg.appendChild(selLine);
       if (cur) {
+        // Always the parent key (C major), never the starting-note name (that used to look like D major).
         cName.textContent = name(cur) + ' ' + (MODEWORD[cur.mode] || '');
         var o = sel.options[sel.selectedIndex], bits = o ? o.textContent.split(' · ') : [];
-        cMode.textContent = famMode ? (bits[1] || '') : (cur.mode === 'chrom' ? 'from ' + name(cur) : 'scale');
+        var so = (window.__sax && typeof window.__sax.startOnInfo === 'function') ? window.__sax.startOnInfo() : null;
+        if (so && so.fromName && (so.modeTitle || so.modeShort)) {
+          cMode.textContent = 'on ' + so.fromName + ' · ' + (so.modeTitle || (so.fromName + ' ' + so.modeShort));
+        } else {
+          cMode.textContent = famMode ? (bits[1] || '') : (cur.mode === 'chrom' ? 'from ' + name(cur) : 'scale');
+        }
         discTitle.textContent = o ? 'Current key: ' + o.textContent : '';
+        if (so && so.headingLine) discTitle.textContent = (discTitle.textContent ? discTitle.textContent + ' · ' : '') + so.headingLine;
       } else {
         cName.textContent = 'Pick a key'; cMode.textContent = 'click a segment';
         discTitle.textContent = 'No key chosen: click an outer segment for a major key or an inner one for a minor key';
       }
       cName.classList.toggle('long', cName.textContent.length > 9);
+      cMode.classList.toggle('long', (cMode.textContent || '').length > 14);
       svg.classList.toggle('nokey', !cur);
       svg.classList.toggle('famkey', !!famMode);
       Array.prototype.forEach.call(orderSeg.querySelectorAll('button'), function (b) { b.classList.toggle('on', b.dataset.v === order); b.setAttribute('aria-pressed', b.dataset.v === order ? 'true' : 'false'); });
@@ -1085,6 +1093,8 @@ window.__helpSteps = [
       setTimeout(function () { b.blur(); }, 0);
     });
     sel.addEventListener('change', function () { setTimeout(render, 0); });
+    var startOn = document.getElementById('startOnPick');
+    if (startOn) startOn.addEventListener('change', function () { setTimeout(render, 0); });
     ['click', 'keyup'].forEach(function (t) { document.addEventListener(t, function () { setTimeout(render, 0); }); });
     window.addEventListener('load', function () { render(); setTimeout(render, 400); });
     render();

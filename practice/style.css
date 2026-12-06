@@ -3645,3 +3645,12 @@ body[data-pattern="straight"] #patViewSeg { display: none !important; }
 .pattern-bar #patternPick { max-width: 11.5rem; flex: 0 1 11.5rem; }
 .pattern-bar #startOnPick { max-width: 12.5rem; flex: 0 1 12.5rem; }
 .spl-g2 { flex-wrap: wrap; }
+
+/* v18: Mode badges sit under the key name so “C major” and “D Dorian” both stay readable */
+.spl-k .spl-keyline { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; overflow: hidden; cursor: pointer; line-height: 1.15; }
+.spl-k .spl-keyline .spl-name { flex: 0 0 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spl-k .spl-from { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; font-size: .7em; letter-spacing: .01em; color: #9a9488; line-height: 1.2; }
+.spl-k.off .spl-from { opacity: .45; text-decoration: line-through; }
+.kw-cmode.long { font-size: 6.4px; letter-spacing: .04em; }
+.cover59 .kw-cmode.long { font-size: 6.8px; }
+.cover59 .stave-title .st-sub { white-space: pre-line; }
