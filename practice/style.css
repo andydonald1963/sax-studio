@@ -2899,6 +2899,8 @@ dialog.help-sheet{max-width:min(44rem,94vw)}
 .spl-k{display:block;padding:4px 4px 5px;cursor:grab;border:1px solid var(--rule);border-left:3px solid var(--c, var(--rule));background:#1a1916}
 .spl-k:hover{background:rgba(240,235,220,.05)}
 .spl-k.now{background:rgba(111,201,210,.16);border-left-color:var(--teal-lt)}
+.spl-k.next{background:rgba(111,201,210,.07);border-left-color:rgba(111,201,210,.5)}
+.spl-k.next .spl-n{opacity:.8}
 .spl-k.off .spl-name{opacity:.4;text-decoration:line-through;color:var(--mist)}
 .spl-k.off .spl-n,.spl-k.off .r2{opacity:.45}
 .spl-k .r1,.spl-k .r2{display:flex;align-items:center;gap:5px}

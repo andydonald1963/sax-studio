@@ -1629,34 +1629,87 @@
       peek() { if (!has) { buf = iter(); has = true; } return buf; },
     };
   }
-  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, random = false, pauseBars = 0, holdLast = false }) {
-    let segI = 0, nextI = null, waitUntil = null;
-    if (segs) seq = segs[0].seq;
+  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, getSegs = null, random = false, pauseBars = 0, holdLast = false }) {
+    let segI = 0, nextI = null, waitUntil = null, passLeft = 0;
+    const live = typeof getSegs === 'function';
+    const pull = () => {
+      if (!live) return segs;
+      const list = getSegs() || [];
+      segs = list;
+      return list;
+    };
+    if (segs && segs[0]) seq = segs[0].seq;
+    if (segs && segs[0] && segs[0].reps) passLeft = Math.max(1, segs[0].reps) - 1;
     let next = peekable(makeIterator(seq, !!segs));
     const holding = () => !!(holdLast && state.loopMode !== 'cont' && !loopRange());
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
-    let rootPc = scale ? rootPcOf(segs ? segs[0].key : state.key) : null;
-    const moreSegs = () => segs && (segI < segs.length - 1 || state.loopMode !== 'off');
-    const peekNext = () => {
-      if (segI < segs.length - 1) return segI + 1;
-      // a new pass: reshuffle (random) so that it does not start on the key just played
-      if (random && segs.length > 1) {
-        const last = segs[segI];
-        do { shuffleInPlace(segs); } while (segs[0] === last);
+    let rootPc = scale ? rootPcOf(segs && segs[0] ? segs[0].key : state.key) : null;
+    const curRef = () => (segs && segs[segI]) ? segs[segI] : null;
+    const nextAfter = (list, wrap) => {
+      if (!list || !list.length) return null;
+      const cur = curRef();
+      const curId = cur && cur.id, curVal = cur && cur.value;
+      const idx = list.findIndex((s) => (curId && s.id === curId) || (curVal && s.value === curVal));
+      if (idx >= 0) {
+        if (idx < list.length - 1) return idx + 1;
+        return wrap ? 0 : null;
       }
-      return 0;
+      // Current key was unticked: next ticked after it in list order (playlist hook), else first if wrapping.
+      if (window.__spl && window.__spl.nextTickedAfter && (curVal || curId)) {
+        const n = window.__spl.nextTickedAfter(curVal, curId);
+        if (n && n.k) {
+          const ni = list.findIndex((s) => s.id === n.k.id || s.value === n.k.key);
+          if (ni >= 0) return ni;
+        }
+      }
+      return wrap ? 0 : null;
+    };
+    const moreSegs = () => {
+      const list = pull();
+      if (!list || !list.length) return false;          // every key unticked: finish this pass and stop
+      if (passLeft > 0) return true;                    // this key still has repeats
+      if (state.loopMode !== 'off') return true;
+      return nextAfter(list, false) !== null;
+    };
+    const peekNext = () => {
+      const list = pull();
+      if (!list || !list.length) return null;
+      if (passLeft > 0) {
+        const cur = curRef();
+        const idx = list.findIndex((s) => cur && ((cur.id && s.id === cur.id) || s.value === cur.value));
+        if (idx >= 0) return idx;                       // same key, next repeat
+        // this key was unticked mid-repeats: move on
+        passLeft = 0;
+      }
+      const wrap = state.loopMode !== 'off';
+      if (random && wrap && list.length > 1) {
+        const last = curRef();
+        do { shuffleInPlace(list); } while (list[0] === last);
+        segs = list;
+        return 0;
+      }
+      return nextAfter(list, wrap);
     };
     const finishKey = (time, e, atBar) => {
+      const staying = passLeft > 0;
       nextI = peekNext();
+      if (nextI === null || nextI === undefined) { done = true; nextI = null; waitUntil = null; return; }
+      if (staying) passLeft -= 1;
+      else {
+        const nxt = segs[nextI];
+        passLeft = nxt && nxt.reps ? Math.max(1, nxt.reps) - 1 : 0;
+      }
       waitUntil = (atBar ? e : e - (e % 4) + 4) + 4 * pauseBars;
-      if (draw && pauseBars > 0) { const sg = segs[nextI]; Tone.getDraw().schedule(() => showNextKey(sg), time); }
+      if (draw && pauseBars > 0 && !staying) { const sg = segs[nextI]; if (sg) Tone.getDraw().schedule(() => showNextKey(sg), time); }
     };
     const advance = (time) => {
+      const same = segs && nextI != null && segs[nextI] && curRef() && (segs[nextI].id === curRef().id);
       segI = nextI; nextI = null; waitUntil = null;
+      if (!segs || !segs[segI]) { done = true; return; }
       seq = segs[segI].seq; next = peekable(makeIterator(seq, true));
       rootPc = rootPcOf(segs[segI].key);
       if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: segs[segI].label }]);
-      if (draw) { const sg = segs[segI]; Tone.getDraw().schedule(() => showPlayKey(sg), time); }
+      if (draw && !same) { const sg = segs[segI]; Tone.getDraw().schedule(() => showPlayKey(sg), time); }
     };
     const lp = new Tone.Loop((time) => {
       const tempo = getTempo(b);
@@ -1752,15 +1805,19 @@
     if (state.mode !== 'scales') return startScore();
     const seq = state.key ? scaleSequence().all : chromaticSequence();
     const home = state.key ? { key: state.key, value: $('keySel').value } : null;
-    const segs = thruSegs();
-    if (segs && state.thruRandom) shuffleInPlace(segs);
-    thruHome = segs ? home : null;
-    if (segs && segs[0].value !== home.value) showPlayKey(segs[0], true);
+    const listRun = !!(window.__spl && window.__spl.isListRun && window.__spl.isListRun());
+    const segs = listRun && window.__spl.playSegs ? (window.__spl.playSegs() || null) : thruSegs();
+    const getSegs = (listRun && window.__spl.playSegs) ? (() => window.__spl.playSegs() || []) : null;
+    if (segs && !listRun && state.thruRandom) shuffleInPlace(segs);
+    thruHome = (segs && !listRun) ? home : null;
+    if (segs && segs[0] && home && segs[0].value !== home.value) showPlayKey(segs[0], true);
+    else if (segs && segs[0] && listRun && window.__spl.onPlayKey) window.__spl.onPlayKey(segs[0]);
     transport.stop(); transport.cancel(); transport.position = 0;
     transport.bpm.value = state.tempo;
     state.finishing = false;
+    const pauseBars = segs ? (state.loopMode === 'cont' ? 0 : state.thruPause) : 0;
     loop = createRun({
-      tr: transport, seq, scale: !!state.key, segs, random: state.thruRandom, pauseBars: segs ? state.thruPause : 0, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont'), countIn: state.countIn, draw: true, getTempo: () => state.tempo,
+      tr: transport, seq, scale: !!state.key, segs, getSegs, random: !listRun && state.thruRandom, pauseBars, holdLast: !!(state.thruHoldLast && state.loopMode !== 'cont'), countIn: state.countIn, draw: true, getTempo: () => state.tempo,
       play: (midi, d, t, v) => sampler && sampler.triggerAttackRelease(toneNote(midi), d, t - prerollFor(midi).pre, v),
       clickFn: (t, accent) => clickOn(click, t, accent),
       drum: (time, e, spb) => drumBeat(time, e, spb, liveEmit),
@@ -1838,10 +1895,14 @@
   const keyOptionLabel = (v) => { const o = [...$('keySel').options].find((x) => x.value === v); return o ? o.textContent.split(' · ')[0] : ''; };
   // at the barline where a new key starts: the stave, Key menu, keyboard and both wheels switch to it
   function showPlayKey(sg, quiet = false) {
-    state.key = sg.key; $('keySel').value = sg.value;
-    refreshAll();
+    if (sg && typeof sg.apply === 'function') sg.apply();
+    else {
+      state.key = sg.key; $('keySel').value = sg.value;
+      refreshAll();
+    }
     if (window.__keyWheel) window.__keyWheel.render();
     showNextKey(null);
+    if (window.__spl && window.__spl.onPlayKey) window.__spl.onPlayKey(sg);
     if (!quiet) document.dispatchEvent(new CustomEvent('sax:play', { detail: wheelScaleInfo() }));
   }
   // during a pause between keys: "Next: E♭ major" over the stave and in the middle of the note wheel

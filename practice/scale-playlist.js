@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id), S = window.__sax, st = S.state;
   const KEY = 'saxStudio.scalePlaylist';
   let items = [], loopList = false, cursor = 0, activeId = null;
-  const P = { on: false, qi: 0, rep: 0, switching: false, saved: null, id: null };
+  const P = { on: false, listRun: false, qi: 0, rep: 0, switching: false, saved: null, id: null, curValue: null, curId: null };
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const DIR = {
@@ -243,8 +243,20 @@
       if (S.fillStartOn) S.fillStartOn();
       return g;
     }
-    const pc = st.key ? pcOf(st.key.mode ? (st.key.mode + ':' + st.key.letter + ':' + st.key.acc) : ($('keySel') && $('keySel').value) || '') : 0;
-    const start = pickKey(mid, (st.key ? S.rootPcOf(st.key) : pc) || 0) || startKeyFor(mid) || (mid + ':0:0');
+    if (g && !opts.reorder) {
+      g.pattern = pat;
+      if (st.tempo) g.tempo = st.tempo;
+      g.upDown = st.upDown !== false;
+      if (g.mode !== mid) {
+        // Mode changed (Dorian → Mixolydian): rewrite each row’s scale type, keep the same order and ticks.
+        g.mode = mid;
+        g.keys = g.keys.map((k) => ({ ...k, key: pickKey(mid, pcOf(k.key)) || k.key }));
+      }
+      save(); render();
+      if (S.fillStartOn) S.fillStartOn();
+      return g;
+    }
+    const start = cycleOrigin(g, mid) || startKeyFor(mid) || (mid + ':0:0');
     const cycleDir = dir === 'random' ? 'fifths' : dir;
     const fresh = makeKeys(start, cycleDir, 12);
     const byPc = new Map();
@@ -333,14 +345,14 @@
     const mode = st.key.mode;
     const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
     const pat = patOk(st.pattern) ? st.pattern : 'straight';
-    const start = ($('keySel') && $('keySel').value) || startKeyFor(mode);
-    if (!start) { render(); return null; }
     const hit = findScaleGroup(mode, form);
     let g = hit && hit.g;
+    const start = cycleOrigin(g, mode) || startKeyFor(mode);
+    if (!start) { render(); return null; }
     const keepCustom = !!(g && g.customOrder && !opts.reorder);
     const keepRandom = !!(g && g.dir === 'random' && !opts.reorder);
     const dir = keepRandom ? 'random' : (opts.dir && DIRS.includes(opts.dir) && opts.dir !== 'random' ? opts.dir : wheelDir());
-    if (opts.metaOnly && g) {
+    if ((opts.metaOnly || (g && !opts.reorder)) && g) {
       g.pattern = pat;
       g.form = form;
       if (st.tempo) g.tempo = st.tempo;
@@ -464,7 +476,110 @@
     if (!g || g.on === false) return 0;
     return g.kind === 'longtones' ? tickedNotes(g).length : tickedKeys(g).length;
   }
-  function playingAt() { return P.on ? queue()[P.qi] : null; }
+  function currentRow() {
+    const gi = activeIndex(), g = items[gi];
+    if (!g || g.kind === 'longtones' || !(P.on || P.listRun)) return null;
+    if (P.curId || P.curValue) {
+      const ki = g.keys.findIndex((k) => (P.curId && k.id === P.curId) || k.key === P.curValue);
+      if (ki >= 0) return { type: 'key', gi, ki, g, k: g.keys[ki] };
+    }
+    return queue()[P.qi] || null;
+  }
+  function playingAt() { return currentRow(); }
+  // Next ticked key after the one just played (or now playing), walking the full list in its stored order.
+  // Continuous / Whole wrap around; Repeat Off stops at the end. All-unticked returns null.
+  function nextTickedAfter(value, id) {
+    const gi = activeIndex(), g = items[gi];
+    if (!g || g.kind === 'longtones' || !g.keys || !g.keys.length) return null;
+    const wrap = st.loopMode !== 'off';
+    let i = g.keys.findIndex((k) => (id && k.id === id) || (value && k.key === value));
+    if (i < 0) i = -1;
+    const n = g.keys.length;
+    for (let step = 1; step <= n; step++) {
+      const j = i + step;
+      if (j >= n && !wrap) return null;
+      const k = g.keys[j % n];
+      if (k && k.on) return { type: 'key', gi, ki: j % n, g, k };
+    }
+    return null;
+  }
+  function nextUp() {
+    if (!(P.on || P.listRun)) return null;
+    const cur = currentRow();
+    return nextTickedAfter(cur ? cur.k.key : P.curValue, cur ? cur.k.id : P.curId);
+  }
+  let segsCache = null;
+  function invalidatePlaySegs() { segsCache = null; }
+  function computeSeq(g, k) {
+    if (!S.scaleSequence) return [];
+    const saved = {
+      key: st.key, startDeg: st.startDeg, startDegUser: st.startDegUser,
+      pattern: st.pattern, upDown: st.upDown, modesOfKey: st.modesOfKey, modeEvery: st.modeEvery,
+    };
+    try {
+      if (g.modesOf) {
+        st.key = parseKey(g.start || 'major:0:0');
+        st.startDeg = Math.max(1, g.keys.indexOf(k) + 1);
+        st.modesOfKey = true;
+        st.modeEvery = false;
+      } else {
+        st.key = parseKey(k.key);
+        st.modesOfKey = false;
+        if (!g.modeEvery) { /* keep the Mode dropdown’s startDeg for every major key */ }
+        else { st.startDeg = 1; st.modeEvery = true; }
+      }
+      if (g.pattern && patOk(g.pattern)) st.pattern = g.pattern;
+      if (g.upDown != null) st.upDown = g.upDown;
+      return S.scaleSequence().all;
+    } finally {
+      st.key = saved.key;
+      st.startDeg = saved.startDeg;
+      st.startDegUser = saved.startDegUser;
+      st.pattern = saved.pattern;
+      st.upDown = saved.upDown;
+      st.modesOfKey = saved.modesOfKey;
+      st.modeEvery = saved.modeEvery;
+    }
+  }
+  function buildPlaySegs() {
+    const gi = activeIndex(), g = items[gi];
+    if (!g || g.kind === 'longtones') return [];
+    const out = [];
+    g.keys.forEach((k, ki) => {
+      if (!k.on) return;
+      const value = g.modesOf ? (g.start || 'major:0:0') : k.key;
+      const key = parseKey(value);
+      const reps = keyReps({ type: 'key', k, g });
+      const seq = computeSeq(g, k);
+      const label = keyRowName(g, k);
+      out.push({
+        key, value, seq, label, id: k.id, ki, reps,
+        apply: () => applyKeyItem(g, k),
+      });
+    });
+    return out;
+  }
+  function playSegs() {
+    if (!P.listRun) return null;
+    if (!segsCache) segsCache = buildPlaySegs();
+    return segsCache;
+  }
+  function onPlayKey(sg) {
+    if (!sg) return;
+    P.curValue = sg.value;
+    P.curId = sg.id;
+    const q = queue();
+    const i = q.findIndex((x) => x.k && (x.k.id === sg.id || x.k.key === sg.value));
+    if (i >= 0) P.qi = i;
+    status();
+    render();
+  }
+  function isListRun() { return !!P.listRun; }
+  function queueChanged() {
+    invalidatePlaySegs();
+    if (S.setPlayLabel) S.setPlayLabel();
+    render();
+  }
 
   const SEC_COLS = ['#6FC9D2', '#E8B04B', '#E58A73', '#8FBF7A', '#B39DDB', '#F2C14E', '#7FB3D5', '#D98CB3'];
   function colOf(i) { return SEC_COLS[i % SEC_COLS.length]; }
@@ -520,12 +635,23 @@
     if (mode === 'chrom') return 1;
     return 12;
   }
+  // Official cycle start for this scale type (C for major, and so on). Never the key now on the stave,
+  // or ticking / playing a key would rotate the list so that key jumps to the top.
   function startKeyFor(mode) {
-    const cur = $('keySel') && $('keySel').value;
-    if (cur && String(cur).split(':')[0] === mode) return cur;
+    const v = pickKey(mode, 0);
+    if (v) return v;
     const og = $('keySel') && $('keySel').querySelector('optgroup[data-mode="' + mode + '"]');
     if (og && og.querySelector('option')) return og.querySelector('option').value;
     return mode + ':0:0';
+  }
+  function cycleOrigin(g, mode) {
+    const m = mode || (g && g.mode);
+    if (g && g.start && m && String(g.start).split(':')[0] === String(m)) {
+      // Only trust a stored start if it is the official tonic (pc 0). A previous bug
+      // saved the playing key as g.start, which then rotated the list on the next reorder.
+      try { if (pcOf(g.start) === 0) return g.start; } catch (e) { /* */ }
+    }
+    return startKeyFor(m);
   }
   function ensureType(mode) {
     const ss = $('scaleSel');
@@ -578,7 +704,7 @@
       const w = wheelDir();
       if (w && g.dir !== w) {
         g.dir = w;
-        if (typeof reorderKeys === 'function') g.keys = reorderKeys(g.keys, w, g.start);
+        if (typeof reorderKeys === 'function') g.keys = reorderKeys(g.keys, w, cycleOrigin(g, g.mode));
         save();
       }
     }
@@ -608,14 +734,15 @@
       </div>
       ${g.dir === 'random' ? `<label class="spl-shuff" title="When the list loops, shuffle this group’s keys again"><input type="checkbox" data-a="shuffleloop" ${g.shuffleOnLoop ? 'checked' : ''}> Shuffle each time the list loops</label>` : ''}
       ${g.open ? '' : `<div class="spl-sum">${esc(names)} · ${nOn} of ${g.keys.length}</div>`}
-      ${g.open ? `<ol class="spl-keys">${g.keys.map((k, ki) => renderKey(g, gi, k, ki, now)).join('')}</ol>` : ''}
+      ${g.open ? `<ol class="spl-keys">${g.keys.map((k, ki) => renderKey(g, gi, k, ki, now, nextUp())).join('')}</ol>` : ''}
     </li>`;
   }
-  function renderKey(g, gi, k, ki, now) {
+  function renderKey(g, gi, k, ki, now, next) {
     const lit = now && now.type === 'key' && now.gi === gi && now.ki === ki;
+    const nxt = !lit && next && next.type === 'key' && next.gi === gi && next.ki === ki;
     const last = ki === g.keys.length - 1;
     const c = colOf(ki);
-    return `<li class="spl-k${lit ? ' now' : ''}${k.on ? '' : ' off'}" data-gi="${gi}" data-ki="${ki}" data-kind="key" draggable="true" style="--c:${c}">
+    return `<li class="spl-k${lit ? ' now' : ''}${nxt ? ' next' : ''}${k.on ? '' : ' off'}" data-gi="${gi}" data-ki="${ki}" data-kind="key" draggable="true" style="--c:${c}">
       <div class="r1">
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <span class="spl-n sn" title="Key ${ki + 1} in this group">${ki + 1}:</span>
@@ -714,7 +841,9 @@
     else if (a === 'gdir') setDir(g, e.target.value);
     else if (a === 'shuffleloop') g.shuffleOnLoop = e.target.checked;
     else if (a === 'ktempo' && ki >= 0) { const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v))); }
-    save(); render();
+    save();
+    if (a === 'on' || a === 'gon' || a === 'kreps' || a === 'greps') queueChanged();
+    else render();
     // restore mixed checkboxes after render
     requestAnimationFrame(markMixed);
   });
@@ -732,6 +861,7 @@
       if (!window.confirm('This will put the keys back into ' + DIR[dir].title.split(':')[0].toLowerCase() + ' order and lose the order you set. Continue?')) { render(); return false; }
     }
     g.dir = dir;
+    if (dir !== 'random') g.start = cycleOrigin(g, g.mode);
     g.keys = dir === 'random' ? shuffle(g.keys.slice()) : reorderKeys(g.keys, dir, g.start);
     g.customOrder = false;
     save(); render();
@@ -851,8 +981,16 @@
   }
   // The main Play button (and Space) plays the playlist: all ticked keys in order. A single key plays from its own ▶.
   function mainPlay() {
-    if (P.on) { stopList('Stopped'); return true; }
-    if (S.isPlaying()) { S.stopPlayback(); return true; }  // Stop, including a Continuous loop of a ticked key
+    if (P.on || P.listRun) {
+      if (S.isPlaying() && st.loopMode === 'cont' && st.finishRoot && !st.finishing && !(S.loopRange && S.loopRange())) {
+        st.finishing = true;
+        if (S.setPlayLabel) S.setPlayLabel();
+        return true;
+      }
+      stopList('Stopped');
+      return true;
+    }
+    if (S.isPlaying()) { S.stopPlayback(); return true; }  // Stop, including a one-key ▶
     if (queue().length) { play(); return true; }
     return false;
   }
@@ -879,17 +1017,17 @@
       return;
     }
     P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
-    // Repeat Continuous or Whole exercise: loop this ticked key; Next/Prev still move along the list.
-    if (st.loopMode === 'cont' || st.loopMode === 'whole') {
-      if (S.setPlayLabel) S.setPlayLabel();
-      render();
-      statusLooping(it0);
-      S.startPlayback();
-      return;
-    }
-    P.on = true; P.rep = 0;
+    P.on = true; P.listRun = true; P.rep = 0;
+    P.curValue = it0 && it0.k ? it0.k.key : null;
+    P.curId = it0 && it0.k ? it0.k.id : null;
+    invalidatePlaySegs();
     $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
-    startItem();
+    if (S.setPlayLabel) S.setPlayLabel();
+    render();
+    status();
+    P.switching = true;
+    S.startPlayback();
+    P.switching = false;
   }
   function statusLooping(it) {
     if (!it || it.type !== 'key') return;
@@ -897,8 +1035,9 @@
     $('splNow').textContent = `Playing ${name} · ${st.loopMode === 'cont' ? 'continuous loop' : 'whole exercise'} · ${queue().length} ticked key${queue().length === 1 ? '' : 's'}`;
   }
   function stopList(msg) {
-    if (!P.on) return;
-    P.on = false; P.switching = true;
+    if (!P.on && !P.listRun) return;
+    P.on = false; P.listRun = false; P.curValue = null; P.curId = null; invalidatePlaySegs();
+    P.switching = true;
     if (window.__lt && window.__lt.running && window.__lt.running()) window.__lt.stop('stopped');
     if (S.isPlaying()) S.stopPlayback();
     P.switching = false;
@@ -941,10 +1080,12 @@
     P.qi = n; P.rep = 0; startItem();
   }
   document.addEventListener('sax:stop', (e) => {
-    if (!P.on || P.switching) return;
+    if ((!P.on && !P.listRun) || P.switching) return;
     const it = queue()[P.qi];
     if (it && it.type === 'lt') return;   // long tones reports through onDone
     if (!(e.detail && e.detail.natural)) { stopList('Stopped'); return; }
+    // A list run is one transport covering every ticked key; a natural end means the list is finished.
+    if (P.listRun) { stopList('Finished this scale'); return; }
     setTimeout(() => { if (P.on) advance(); }, 0);
   });
   function status() {
@@ -1050,5 +1191,13 @@
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
+    playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, invalidatePlaySegs, queueChanged, listOrder: () => {
+      const g = items[activeIndex()];
+      return g && g.keys ? g.keys.map((k) => k.key) : [];
+    }, tickKey: (value, on) => {
+      const g = items[activeIndex()]; if (!g || !g.keys) return false;
+      const k = g.keys.find((x) => x.key === value); if (!k) return false;
+      k.on = !!on; save(); queueChanged(); return true;
+    },
   };
 })();
