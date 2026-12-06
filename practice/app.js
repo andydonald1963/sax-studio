@@ -128,6 +128,8 @@
     startDeg: 1,         // 1 = the root; 2 = Dorian of a major key, and so on
     startDegUser: false, // true only after the player picks a mode other than the default
     modesOfKey: false,   // Scale menu: Modes of a key (playlist of the seven modes)
+    modeEvery: false,    // Scale menu: Mode on every root (parallel modes, e.g. C Dorian, F Dorian, …)
+    modeEveryId: 'dorian',
     minorForm: 'natural', dimForm: 'hw', pattern: 'straight', lastPattern: 'thirds', scaleKind: 'scales', upDown: true, tempo: 100,
     chromSpell: 'auto', drumStyle: 'swing',
     rhythm: 'auto', swing: 66, accents: false, direction: 'fwd', metroOn: false, twoFour: false, clickVol: -8, playKey: null,
@@ -356,6 +358,39 @@
   ];
   // Where this scale sits in the major-mode cycle (so Start on can name the remaining modes).
   const MODE_CYCLE_POS = { major: 0, dorian: 1, phrygian: 2, lydian: 3, mixo: 4, aeolian: 5, locrian: 6, minor: 5 };
+  // How each mode alters the root's own major scale (parallel modes).
+  const ALTER_FROM_MAJOR = {
+    major: [],
+    dorian: ['♭3', '♭7'],
+    phrygian: ['♭2', '♭3', '♭6', '♭7'],
+    lydian: ['♯4'],
+    mixo: ['♭7'],
+    aeolian: ['♭3', '♭6', '♭7'],
+    locrian: ['♭2', '♭3', '♭5', '♭6', '♭7'],
+  };
+  const MAJOR_DEG_PC = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
+  function alterList(mode) { return ALTER_FROM_MAJOR[mode] || []; }
+  function degreeAlterations(k) {
+    if (!k || !alterList(k.mode).length) return {};
+    const root = rootPcOf({ letter: k.letter, acc: k.acc, mode: 'major' });
+    const out = {};
+    alterList(k.mode).forEach((lab) => {
+      const m = lab.match(/([♭♯])([1-7])/);
+      if (!m) return;
+      const pc = mod(root + MAJOR_DEG_PC[+m[2]] + (m[1] === '♭' ? -1 : 1), 12);
+      out[pc] = lab;
+    });
+    return out;
+  }
+  function alterSubtitle(k) {
+    if (!k) return '';
+    const al = alterList(k.mode);
+    if (!al.length) return '';
+    const root = (tonicLabel(k) || tonicName(k)) + ' major';
+    if (al.length === 1) return root + ' with ' + al[0];
+    if (al.length === 2) return root + ' with ' + al[0] + ' and\u00a0' + al[1];
+    return root + ' with ' + al.slice(0, -1).join(', ') + ' and ' + al[al.length - 1];
+  }
   function scaleDegrees(k) {
     if (!k) return [];
     return [...scaleSpelling(k).entries()].map(([pc, v]) => ({ letter: v.letter, acc: v.acc, pc }));
@@ -421,10 +456,25 @@
   function fillStartOn() {
     const sel = $('startOnPick'); if (!sel) return;
     const k = state.key;
+    const lab = sel.previousElementSibling;
+    const wrap = sel.closest('.pb-mode');
+    if (state.modeEvery && state.mode === 'scales') {
+      sel.hidden = false;
+      if (lab && lab.htmlFor === 'startOnPick') lab.hidden = false;
+      if (wrap) wrap.hidden = false;
+      const html = MAJOR_MODE_CYCLE.map((nm) => {
+        const label = nm.id === 'major' ? 'Ionian (major)' : (nm.short || nm.label);
+        return '<option value="' + nm.id + '">' + label + '</option>';
+      }).join('');
+      if (sel.innerHTML !== html) sel.innerHTML = html;
+      const cur = alterList(state.modeEveryId).length || state.modeEveryId === 'major' ? (state.modeEveryId || 'dorian') : 'dorian';
+      if (sel.value !== cur) sel.value = cur;
+      return;
+    }
     const show = !!(k && state.mode === 'scales' && scaleDegrees(k).length >= 2 && k.mode !== 'chrom');
     sel.hidden = !show;
-    const lab = sel.previousElementSibling;
     if (lab && lab.htmlFor === 'startOnPick') lab.hidden = !show;
+    if (wrap) wrap.hidden = !show;
     if (!show) return;
     const cycle = startOnCycle(k);
     const degs = scaleDegrees(k);
@@ -721,13 +771,14 @@
       else if (!state.key) { kicker = 'Single note'; big = spelledName(writtenSpell(state.current), false); sub = 'concert ' + spelledName(concertSpell(state.current), false); }
       else {
         const parentW = scaleTitle(state.key), parentC = scaleTitle(concertKey(state.key));
-        const so = startOnInfo();
+        const so = state.modeEvery ? null : startOnInfo();
         kicker = state.pattern !== 'straight' ? curPattern().label : (concert ? 'Concert' : 'Scale');
-        // The key name stays the main heading; a chosen mode is only a smaller line under it.
+        // Parallel modes: the heading is the mode (C Dorian); the subtitle says it is the root's major, altered.
+        // Otherwise the key name stays the main heading; a Start-on mode is only a smaller line under it.
         big = concert ? parentC : parentW;
         const modeLine = so ? (concert
-          ? ('starting on ' + tonicName(concertKey(so.modeKey)) + ' · ' + tonicName(concertKey(so.modeKey)) + ' ' + so.modeShort)
-          : so.headingLine) : '';
+          ? ('starting on ' + tonicName(concertKey(so.modeKey)) + ' · ' + tonicName(concertKey(so.modeKey)) + '\u00a0' + so.modeShort)
+          : so.headingLine) : (state.modeEvery ? alterSubtitle(concert ? concertKey(state.key) : state.key) : '');
         const pitchLine = (concert ? 'written ' : 'concert ') + (concert ? parentW : parentC);
         sub = modeLine ? (modeLine + '\n' + pitchLine) : pitchLine;
       }
@@ -915,7 +966,8 @@
     // (and so the number of systems) that makes it as large as possible in the space available.
     const fitLayout = window.matchMedia && window.matchMedia('(min-width: 861px) and (min-height: 540px)').matches;
     const minGap = rk === 'crotchets' ? 28 : rk === 'semis' ? 17 : 20;  // narrowest comfortable space per note
-    const topPad = (concert ? 0 : (state.altissimo ? 40 : 20)) + (state.accents ? 8 : 0);
+    const alterPad = (state.modeEvery && state.key && alterList(state.key.mode).length) ? 10 : 0;
+    const topPad = (concert ? 0 : (state.altissimo ? 40 : 20)) + (state.accents ? 8 : 0) + alterPad;
     const sysH = concert ? 245 : 155 + topPad;
     const linesFor = (w) => { let n = Math.min(2, bars); while (n < bars && (w - 140) / Math.ceil(evs.length / n) < minGap) n++; const bpl = Math.ceil(bars / n); return Math.ceil(bars / bpl); };
     const scaleFor = (w) => (w >= 1000 && rk === 'crotchets' ? 1.2 : 1);
@@ -1105,6 +1157,41 @@
     }
     if (lit && lit.el) lit.el.classList.add('playing');
     if (state.mode === 'scales') drawPatternGroup();
+    if (state.mode === 'scales') drawModeAlters();
+  }
+  function drawModeAlters() {
+    // Amber outline + degree label on notes that differ from the root's major scale.
+    // Fill is left alone, so the teal pattern group and the red sounding note still read clearly.
+    const svg = $('stave') && $('stave').querySelector('svg'); if (!svg) return;
+    svg.querySelectorAll('.mode-alter-ring, .mode-alter-lab').forEach((n) => n.remove());
+    staveNoteEls.forEach((n) => { if (n.el) n.el.classList.remove('mode-alter'); });
+    if (!state.modeEvery || !state.key) return;
+    const map = degreeAlterations(state.key);
+    if (!Object.keys(map).length) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    staveNoteEls.forEach((n) => {
+      if (!n.el || n.midi == null) return;
+      const lab = map[mod(n.midi, 12)];
+      if (!lab) return;
+      n.el.classList.add('mode-alter');
+      const head = n.el.querySelector('.vf-notehead') || n.el;
+      let bb; try { bb = head.getBBox(); } catch (e) { return; }
+      const cx = bb.x + bb.width / 2, cy = bb.y + bb.height / 2;
+      const ring = document.createElementNS(NS, 'ellipse');
+      ring.setAttribute('class', 'mode-alter-ring');
+      ring.setAttribute('cx', cx); ring.setAttribute('cy', cy);
+      ring.setAttribute('rx', Math.max(5.5, bb.width / 2 + 2.2));
+      ring.setAttribute('ry', Math.max(4.2, bb.height / 2 + 2.2));
+      svg.appendChild(ring);
+      const tx = document.createElementNS(NS, 'text');
+      tx.setAttribute('class', 'mode-alter-lab');
+      tx.setAttribute('x', cx);
+      tx.setAttribute('y', bb.y - 7);
+      tx.setAttribute('text-anchor', 'middle');
+      tx.setAttribute('font-size', '10');
+      tx.textContent = lab;
+      svg.appendChild(tx);
+    });
   }
 
   // ---------- loop region ----------
@@ -2301,19 +2388,21 @@
       if (groups['Major & modes']) {
         const o = add(groups['Major & modes'], 'modesof', 'Modes of a key');
         o.title = 'Put the seven modes of one parent key in the playlist: C Ionian, D Dorian, E Phrygian, F Lydian, G Mixolydian, A Aeolian, B Locrian, each tickable.';
+        const o2 = add(groups['Major & modes'], 'modevery', 'Mode on every root');
+        o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
       }
     }
   })();
   // The Key list shows only the roots of the chosen scale type. Written only when something changes, so an
   // open list is never rebuilt under the pointer.
   function syncScaleUi() {
-    const mode = state.modesOfKey ? 'modesof' : (state.key ? state.key.mode : '');
+    const mode = state.modeEvery ? 'modevery' : (state.modesOfKey ? 'modesof' : (state.key ? state.key.mode : ''));
     const ss = $('scaleSel'); if (ss && ss.value !== mode) ss.value = mode;
     const sel = $('keySel');
-    const shown = state.modesOfKey ? 'modesof' : mode;
+    const shown = state.modeEvery ? 'modevery' : (state.modesOfKey ? 'modesof' : mode);
     if (sel.dataset.shown !== shown) {
       sel.dataset.shown = shown;
-      const want = state.modesOfKey ? 'major' : mode;
+      const want = state.modeEvery ? (state.modeEveryId || 'dorian') : (state.modesOfKey ? 'major' : mode);
       sel.querySelectorAll('optgroup').forEach((g) => { g.hidden = g.dataset.mode !== want; });
       sel.options[0].hidden = !!want;
     }
@@ -2355,8 +2444,25 @@
     // A saved mode only comes back if the player chose it; otherwise start on the 1st (the major key).
     state.startDeg = state.startDegUser ? sd : 1;
   } catch (e) { state.startDeg = 1; state.startDegUser = false; }
+  try {
+    const mid = localStorage.getItem('saxStudio.modeEveryId');
+    if (MAJOR_MODE_CYCLE.some((m) => m.id === mid)) state.modeEveryId = mid;
+  } catch (e) { /* storage blocked */ }
   if ($('startOnPick')) {
     $('startOnPick').addEventListener('change', (e) => {
+      if (state.modeEvery) {
+        const mid = e.target.value;
+        if (MAJOR_MODE_CYCLE.some((m) => m.id === mid)) {
+          state.modeEveryId = mid;
+          try { localStorage.setItem('saxStudio.modeEveryId', mid); } catch (err) { /* storage blocked */ }
+        }
+        if (window.__spl && window.__spl.fillModeEvery) window.__spl.fillModeEvery(state.modeEveryId);
+        seqCache = null; seqCacheKey = ''; ovCache = null; ovCacheKey = '';
+        fillStartOn();
+        refreshAll();
+        if (window.__keyWheel && window.__keyWheel.render) window.__keyWheel.render();
+        return;
+      }
       setStartDeg(+e.target.value || 1, { user: true });
       seqCache = null; seqCacheKey = ''; ovCache = null; ovCacheKey = '';
       refreshAll();
@@ -2413,6 +2519,7 @@
     stopPlayback();
     if (mode === 'modesof') {
       state.modesOfKey = true;
+      state.modeEvery = false;
       const pc = state.key ? rootPcOf(state.key) : 0;
       const c = keyChoice('major', pc) || keyChoice('major', 0);
       const v = c ? c.value : 'major:0:0';
@@ -2420,7 +2527,25 @@
       if (window.__spl && window.__spl.fillModesOfKey) window.__spl.fillModesOfKey(v);
       return;
     }
+    if (mode === 'modevery') {
+      state.modeEvery = true;
+      state.modesOfKey = false;
+      state.startDeg = 1;
+      state.startDegUser = false;
+      if (!state.modeEveryId) state.modeEveryId = 'dorian';
+      if (window.__spl && window.__spl.fillModeEvery) window.__spl.fillModeEvery(state.modeEveryId);
+      else {
+        const pc = state.key ? rootPcOf(state.key) : 0;
+        const c = keyChoice(state.modeEveryId, pc) || keyChoice(state.modeEveryId, 0);
+        const v = c ? c.value : (state.modeEveryId + ':0:0');
+        $('keySel').value = v; applyKeyValue(v);
+      }
+      fillStartOn();
+      refreshAll();
+      return;
+    }
     state.modesOfKey = false;
+    state.modeEvery = false;
     let v = '';
     if (mode) {
       const pc = state.key ? rootPcOf(state.key) : 0;
@@ -2431,6 +2556,14 @@
     $('keySel').value = v; applyKeyValue(v);
   });
   function applyKeyValue(v) {
+    if (state.modeEvery && v && state.modeEveryId) {
+      const bits = String(v).split(':');
+      if (bits[0] && bits[0] !== state.modeEveryId) {
+        const k0 = { mode: bits[0], letter: +bits[1], acc: +bits[2] };
+        const c = keyChoice(state.modeEveryId, rootPcOf(k0));
+        if (c && c.value) v = c.value;
+      }
+    }
     const prevKey = state.key;
     const prevVal = prevKey ? (prevKey.mode + ':' + prevKey.letter + ':' + prevKey.acc) : '';
     if (!v) state.key = null;
@@ -3006,7 +3139,7 @@
       + '<p>Improvising is mostly choosing notes that fit the chord that is sounding. If you know the scale that matches the chord, and you can start it from any degree, you have a path through the changes. Patterns teach you to leave the root and still land on chord tones (the 1st, 3rd, 5th and 7th).</p>'
       + chordScaleTableHTML()
       + '<h3>The seven modes of the major scale</h3>'
-      + '<p>Each mode is the major scale started on a different degree. Use <b>Mode</b> in the play area to hear them from one parent key — the heading stays on that key (in C major, Dorian starts on D). Or choose <b>Modes of a key</b> in the Scale menu to put all seven in the playlist, each tickable.</p>'
+      + '<p>Each mode is the major scale started on a different degree. Use <b>Mode</b> in the play area to hear them from one parent key — the heading stays on that key (in C major, Dorian starts on D). Or choose <b>Modes of a key</b> in the Scale menu to put all seven in the playlist, each tickable. <b>Mode on every root</b> takes one mode (Dorian, say) around all twelve roots: each row is that root’s major scale with the altered degrees marked (C Dorian is C major with a ♭3 and a ♭7).</p>'
       + '<table class="ch-tab tip-scales"><tr><th>Degree</th><th>Mode</th><th>In plain English</th></tr>'
       + '<tr><td>1st</td><td>Ionian (major)</td><td>The ordinary major scale. Fits a maj7 chord.</td></tr>'
       + '<tr><td>2nd</td><td>Dorian</td><td>Minor with a raised 6th. Fits a m7, especially a ii chord.</td></tr>'
@@ -5329,7 +5462,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE,
+    applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,

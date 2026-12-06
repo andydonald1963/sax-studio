@@ -505,8 +505,8 @@
           <button type="button" data-v="scale" class="on" title="Keep the plain scale on the stave; the current group is coloured">On scale</button>
           <button type="button" data-v="full" title="Show every note of the pattern on the stave">In full</button>
         </span>
-        <label for="startOnPick" class="pb-k" title="Hear this key starting on a different degree. In C major, Dorian starts on D; the notes stay C major, and the heading stays C major.">Mode</label>
-        <select id="startOnPick" class="mini" title="Hear this key starting on a different degree. The default is the major starting point (C major from C). The same choice is used for every ticked key in the playlist."></select>
+        <span class="pb-mode"><label for="startOnPick" class="pb-k" title="Hear this key starting on a different degree, or — when Mode on every root is chosen — which mode to play on every root. In C major, Dorian starts on D; the notes stay C major, and the heading stays C major.">Mode</label>
+        <select id="startOnPick" class="mini" title="Hear this key starting on a different degree, or — when Mode on every root is chosen — which mode to play on every root. The default on a major scale is the major starting point (C major from C)."></select></span>
         <span class="pb-note" id="patternNote"></span></div>
       <div class="ctl chip scale-only tools-scale thru-ctl" hidden aria-hidden="true"><span class="thru-k">Play through keys:</span>
         <label for="thruFrom" class="thru-l">From</label><select id="thruFrom" class="mini" title="First key: its number round the key wheel (choosing one also selects that key)"></select>
@@ -1065,9 +1065,12 @@ window.__helpSteps = [
         // Always the parent key (C major), never the starting-note name (that used to look like D major).
         cName.textContent = name(cur) + ' ' + (MODEWORD[cur.mode] || '');
         var o = sel.options[sel.selectedIndex], bits = o ? o.textContent.split(' · ') : [];
-        var so = (window.__sax && typeof window.__sax.startOnInfo === 'function') ? window.__sax.startOnInfo() : null;
+        var sax = window.__sax;
+        var so = (sax && typeof sax.startOnInfo === 'function' && !sax.state.modeEvery) ? sax.startOnInfo() : null;
         if (so && so.fromName && (so.modeTitle || so.modeShort)) {
           cMode.textContent = 'on ' + so.fromName + ' · ' + (so.modeTitle || (so.fromName + ' ' + so.modeShort));
+        } else if (sax && sax.state && sax.state.modeEvery && typeof sax.alterSubtitle === 'function' && sax.state.key) {
+          cMode.textContent = sax.alterSubtitle(sax.state.key) || (famMode ? (bits[1] || '') : 'scale');
         } else {
           cMode.textContent = famMode ? (bits[1] || '') : (cur.mode === 'chrom' ? 'from ' + name(cur) : 'scale');
         }

@@ -3654,3 +3654,12 @@ body[data-pattern="straight"] #patViewSeg { display: none !important; }
 .kw-cmode.long { font-size: 6.4px; letter-spacing: .04em; }
 .cover59 .kw-cmode.long { font-size: 6.8px; }
 .cover59 .stave-title .st-sub { white-space: pre-line; }
+
+/* v18: altered degrees of a parallel mode — amber outline, never a fill, so teal/red still read */
+#stave svg .mode-alter-ring { fill: none; stroke: #E39B2E; stroke-width: 1.75; pointer-events: none; }
+#stave svg .mode-alter-lab { fill: #9A5A0A; font: 700 10px 'News Cycle', 'Barlow Condensed', sans-serif; letter-spacing: .03em; pointer-events: none; }
+#stave svg .vf-stavenote.playing ~ /* keep red fill; ring sits on top in SVG order */
+.mode-alter-ring { stroke: #E39B2E; }
+
+.pattern-bar .pb-mode { display: inline-flex; align-items: center; gap: .35rem; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+.pattern-bar .pb-mode #startOnPick { max-width: 12rem; flex: 0 1 12rem; }

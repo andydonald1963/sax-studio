@@ -45,9 +45,11 @@
     }
     const pk = parseKey(k.key);
     if (pk.mode === 'major') return tonicOf(k.key) + ' major';
+    if (g && g.modeEvery) return tonicOf(k.key) + ' ' + modeNameOf(k.key);
     return tonicOf(k.key);
   };
   const keyRowBadge = (g, k) => {
+    if (g && g.modeEvery) return '';
     if (g && g.modesOf) return tonicOf(k.key) + ' ' + modeNameOf(k.key);
     if (!(st.startDeg >= 2) || !S.startOnInfoFor) return '';
     const info = S.startOnInfoFor(parseKey(k.key), st.startDeg);
@@ -119,7 +121,7 @@
       tempo: Math.max(40, Math.min(240, Math.round(+x.tempo || 100))),
       upDown: x.upDown !== false, reps,
       dir: DIRS.includes(x.dir) ? x.dir : 'fourths', shuffleOnLoop: !!x.shuffleOnLoop, customOrder: !!x.customOrder,
-      start, keys, modesOf: !!x.modesOf,
+      start, keys, modesOf: !!x.modesOf, modeEvery: !!x.modeEvery,
     };
   }
   function cleanLong(x) {
@@ -166,7 +168,13 @@
   const patName = (p) => (S.PATTERNS[p] || {}).label || p;
   const formTag = (g) => g.mode === 'dim' ? (g.form === 'wh' ? ' (whole-half)' : ' (half-whole)') : g.mode === 'minor' && g.form !== 'natural' ? ` (${g.form})` : '';
   const scaleName = (g) => { const M = S.MODE_INFO[g.mode]; return ((M && M.label) || g.mode).replace(/\s*\(.*\)/, '') + formTag(g); };
-  const groupTitle = (g) => g.kind === 'longtones' ? longTitle(g) : (g.modesOf ? `Modes of ${tonicOf(g.start)}` : `${scaleName(g)} · ${patName(g.pattern)}`);
+  const modeEveryTitle = (mode) => {
+    if (mode === 'major') return 'Ionian';
+    if (mode === 'mixo') return 'Mixolydian';
+    const M = S.MODE_INFO && S.MODE_INFO[mode];
+    return (M && M.name) ? (M.name[0].toUpperCase() + M.name.slice(1)) : 'Mode';
+  };
+  const groupTitle = (g) => g.kind === 'longtones' ? longTitle(g) : (g.modesOf ? `Modes of ${tonicOf(g.start)}` : (g.modeEvery ? `${modeEveryTitle(g.mode)} on every root` : `${scaleName(g)} · ${patName(g.pattern)}`));
   const longTitle = (g) => `Long tones · ${g.hold} s hold` + (g.notes.length ? ` · ${g.notes.length} note${g.notes.length === 1 ? '' : 's'}` : '');
   const label = (g) => groupTitle(g);
   const noteName = (m) => { try { return S.spelledName(S.writtenSpell(m)); } catch (e) { return String(m); } };
@@ -193,7 +201,7 @@
     return o === 'fourths' ? 'fourths' : 'fifths';
   }
   function findScaleGroup(mode, form) {
-    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && g.mode === mode && (form == null || g.form === form));
+    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode === mode && (form == null || g.form === form));
     if (!hits.length) return null;
     return hits.find(({ g }) => g.id === activeId) || hits[0];
   }
@@ -207,6 +215,82 @@
       if (!d) return null;
       return { id: uid(), on: true, key: `${nm.id}:${d.letter}:${d.acc}`, tempo: null, reps: 1 };
     }).filter(Boolean);
+  }
+  function fillModeEvery(modeId, opts) {
+    opts = opts || {};
+    const ids = (S.MAJOR_MODE_CYCLE || []).map((m) => m.id);
+    const mid = (modeId && ids.includes(modeId)) ? modeId : (ids.includes(st.modeEveryId) ? st.modeEveryId : 'dorian');
+    st.modeEvery = true;
+    st.modesOfKey = false;
+    st.modeEveryId = mid;
+    st.startDeg = 1;
+    st.startDegUser = false;
+    try {
+      localStorage.setItem('saxStudio.modeEveryId', mid);
+      localStorage.setItem('saxStudio.startDeg', '1');
+      localStorage.setItem('saxStudio.startDegUser', '0');
+    } catch (e) { /* storage blocked */ }
+    const pat = patOk(st.pattern) ? st.pattern : 'straight';
+    let g = items.find((x) => x.modeEvery && x.kind !== 'longtones');
+    const keepCustom = !!(g && g.customOrder && !opts.reorder);
+    const keepRandom = !!(g && g.dir === 'random' && !opts.reorder);
+    const dir = keepRandom ? 'random' : (opts.dir && DIRS.includes(opts.dir) && opts.dir !== 'random' ? opts.dir : wheelDir());
+    if (opts.metaOnly && g && g.mode === mid) {
+      g.pattern = pat;
+      if (st.tempo) g.tempo = st.tempo;
+      g.upDown = st.upDown !== false;
+      save(); render();
+      if (S.fillStartOn) S.fillStartOn();
+      return g;
+    }
+    const pc = st.key ? pcOf(st.key.mode ? (st.key.mode + ':' + st.key.letter + ':' + st.key.acc) : ($('keySel') && $('keySel').value) || '') : 0;
+    const start = pickKey(mid, (st.key ? S.rootPcOf(st.key) : pc) || 0) || startKeyFor(mid) || (mid + ':0:0');
+    const cycleDir = dir === 'random' ? 'fifths' : dir;
+    const fresh = makeKeys(start, cycleDir, 12);
+    const byPc = new Map();
+    if (g) g.keys.forEach((k) => { if (k && k.key && !byPc.has(pcOf(k.key))) byPc.set(pcOf(k.key), k); });
+    const seen = new Set();
+    const seq = [];
+    if ((keepRandom || keepCustom) && g) {
+      g.keys.forEach((k) => { if (k && k.key) { const p = pcOf(k.key); if (!seen.has(p)) { seq.push(pickKey(mid, p) || k.key); seen.add(p); } } });
+    }
+    fresh.forEach((k) => { const p = pcOf(k.key); if (!seen.has(p)) { seq.push(k.key); seen.add(p); } });
+    const built = seq.map((v) => {
+      const old = byPc.get(pcOf(v));
+      if (old) return { ...old, key: v };
+      return { id: uid(), on: true, key: v, tempo: null, reps: (g && g.reps) || 1 };
+    });
+    if (g) {
+      if (!keepRandom && !keepCustom) g.start = start;
+      g.dir = dir;
+      g.mode = mid;
+      g.modeEvery = true;
+      g.modesOf = false;
+      g.pattern = pat;
+      if (st.tempo) g.tempo = st.tempo;
+      g.upDown = st.upDown !== false;
+      g.keys = built;
+      if (dir !== 'random' && !keepCustom) g.customOrder = false;
+      g.on = true; g.open = true;
+      activeId = g.id;
+    } else {
+      g = cleanGroup({ start, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir, keys: built, customOrder: false, modeEvery: true });
+      if (!g) return null;
+      g.modeEvery = true;
+      g.mode = mid;
+      items.push(g);
+      activeId = g.id;
+      g.open = true;
+    }
+    save();
+    render();
+    if ($('keySel') && $('keySel').value !== start) {
+      $('keySel').value = start;
+      if (S.applyKeyValue) S.applyKeyValue(start);
+    } else if (S.refreshAll) S.refreshAll();
+    if (S.fillStartOn) S.fillStartOn();
+    if (window.__keyWheel && window.__keyWheel.render) window.__keyWheel.render();
+    return g;
   }
   function fillModesOfKey(parentVal) {
     const raw = parentVal || ($('keySel') && $('keySel').value) || 'major:0:0';
@@ -244,6 +328,7 @@
     opts = opts || {};
     if (st.mode && st.mode !== 'scales' && !opts.force) { render(); return null; }
     if (st.modesOfKey) return fillModesOfKey(($('keySel') && $('keySel').value) || '');
+    if (st.modeEvery) return fillModeEvery(st.modeEveryId, opts);
     if (!st.key) { render(); return null; }
     const mode = st.key.mode;
     const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
@@ -398,7 +483,7 @@
   function fillType() {
     const sel = $('splType'); if (!sel) return;
     const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
-    const mode = (st.modesOfKey || (g && g.modesOf)) ? 'modesof' : ((g && g.kind !== 'longtones' && !g.modesOf && g.mode) || (st.key && st.key.mode) || '');
+    const mode = (st.modeEvery || (g && g.modeEvery)) ? 'modevery' : ((st.modesOfKey || (g && g.modesOf)) ? 'modesof' : ((g && g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode) || (st.key && st.key.mode) || ''));
     const info = S.MODE_INFO || {};
     sel.innerHTML = '';
     const groups = {};
@@ -412,6 +497,9 @@
       const o = document.createElement('option'); o.value = 'type:modesof'; o.textContent = 'Modes of a key';
       o.title = 'The seven modes of one parent key, as a playlist.';
       groups['Major & modes'].appendChild(o);
+      const o2 = document.createElement('option'); o2.value = 'type:modevery'; o2.textContent = 'Mode on every root';
+      o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
+      groups['Major & modes'].appendChild(o2);
     }
     const longs = items.filter((x) => x.kind === 'longtones');
     if (longs.length) {
@@ -445,6 +533,11 @@
       if (ss && ss.value !== 'modesof') { ss.value = 'modesof'; ss.dispatchEvent(new Event('change', { bubbles: true })); }
       else fillModesOfKey();
       return items.find((x) => x.modesOf) || null;
+    }
+    if (mode === 'modevery') {
+      if (ss && ss.value !== 'modevery') { ss.value = 'modevery'; ss.dispatchEvent(new Event('change', { bubbles: true })); }
+      else fillModeEvery(st.modeEveryId);
+      return items.find((x) => x.modeEvery) || null;
     }
     if (!S.MODE_INFO || !S.MODE_INFO[mode]) return null;
     if (ss && ss.value !== mode) {
@@ -955,7 +1048,7 @@
     items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
-    tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, makeModesKeys,
+    tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
   };
 })();
