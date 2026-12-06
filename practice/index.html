@@ -30,7 +30,7 @@
         <select id="splPreset" class="mini" title="Start a ready-made scale (it is shown on its own, not added under the others)"><option value="">Add a preset…</option></select>
       </div>
       <ol id="splList" class="spl-list" aria-label="Keys of the chosen scale. Tick the keys to play, drag or use ↑ ↓ to reorder"></ol>
-      <p class="spl-empty" id="splEmpty">Nothing here yet. Pick a scale type above, or save your current settings, or choose a preset. Only one scale is shown at a time, like a song.</p>
+      <p class="spl-empty" id="splEmpty">Pick a scale in the menu above. All its keys appear here, ticked; untick any you don’t want to play.</p>
       <div class="spl-now" id="splNow" aria-live="polite">Stopped</div>
       <div class="spl-ctl">
         <button type="button" id="splPrev" class="pill" title="Previous key in this scale">◀ Prev</button>
@@ -695,12 +695,12 @@
     <ul>
       <li>Patterns include straight scales, diatonic <b>thirds</b>, <b>fourths</b> and <b>sixths</b> (and alternating up/down versions), <b>1–2–3–5</b> and <b>5–3–2–1</b> cells, <b>5-note groups</b> (1–2–3–4–5 from each degree), and diatonic <b>triads</b> and <b>7th-chord arpeggios</b> up each degree (and up-then-down). They work with any scale that has enough notes; triad and 7th patterns need a 7-note scale.</li>
       <li><b>Tempo</b>, <b>Rhythm</b>, <b>Count-in</b> and <b>Metronome</b> sit above the stave. <b>Repeat</b> plays once, repeats the exercise or loops it continuously.</li>
-      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). Choosing more than one key opens the <b>Scale chosen</b> tab, with those keys ticked in play order (the rest stay in the list, unticked). There is a <b>1-bar pause</b> between keys by default, and <b>Hold last note</b> holds the final note of each key to the end of the bar.</li>
+      <li><b>Play through keys</b> carries the scale round the key wheel: adding sharps (C G D…) or adding flats (C F B♭…, the cycle of 4ths). The <b>Scale chosen</b> tab already lists every key of the scale you picked, in that same Order, all ticked (untick any you want to skip). There is a <b>1-bar pause</b> between keys by default, and <b>Hold last note</b> holds the final note of each key to the end of the bar.</li>
       <li>To loop a tricky bit: <b>Set loop start</b>, click a note on the stave, then <b>Set loop end</b> and click another.</li>
     </ul>
     <h3>Scale play list</h3>
     <ul>
-      <li>Set up a scale, choose <b>Just this key</b>, <b>All 12 in 4ths</b> (C F B♭…), <b>All 12 in 5ths</b> (C G D…), chromatic up or down, or <b>random</b>, then press <b>＋ Add this scale</b>. Presets add ready-made groups (major in 4ths or 5ths, major in fourths, diminished, dorian in thirds, blues warm-up). <b>Play through keys</b> also fills the <b>Scale chosen</b> tab (it updates the current scale in place, rather than adding a duplicate).</li>
+      <li>On the <b>Scale chosen</b> tab, pick a scale from the <b>Scale</b> menu: all of its keys (twelve for major, minor and the modes) are listed at once, ticked, in the wheel’s current Order (Fifths, Fourths or Chromatic). Change the scale and the list updates in place; your ticks are kept for the same roots. The F♯/G♭ key is labelled with both names, as on the wheel. A <b>Random</b> button on the list shuffles the keys if you want a mixed order.</li>
       <li>Each group has a header (scale, pattern, tempo, how many times to play each key, and the direction) and <b>one row per key</b>. Untick a key to skip it; the header box ticks or unticks the whole group. Drag a key (or use <b>↑ ↓</b>) to change the order inside the group; drag a header to move the whole group. Changing the direction (4ths / 5ths / chromatic / random) re-orders the keys — you’ll be asked first if you have already dragged them. Random has a <b>reshuffle</b> button and an option to shuffle again each time the list loops.</li>
       <li><b>▶ Play list</b> plays the ticked keys in the order shown (a count-in before each new key); the key playing is lit. <b>◀ Prev</b> / <b>Next ▶</b> step one key; <b>Loop list</b> starts again at the end. Space or ■ stops.</li>
       <li>The list is kept in this browser; <b>Export</b> / <b>Import</b> save it as a small .json file. Older lists that used “N keys round the cycle” on one row are opened as groups automatically.</li>

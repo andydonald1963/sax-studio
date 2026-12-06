@@ -11,8 +11,8 @@
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const DIR = {
-    fourths:    { step: -7, label: '♭ 4ths',  title: 'Cycle of 4ths: C F B♭ E♭ A♭ D♭ G♭ …' },
-    fifths:     { step: 7,  label: '♯ 5ths',  title: 'Cycle of 5ths: C G D A E B F♯ …' },
+    fourths:    { step: -7, label: '♭ 4ths',  title: 'Cycle of 4ths: C F B♭ E♭ A♭ D♭ F♯/G♭ …' },
+    fifths:     { step: 7,  label: '♯ 5ths',  title: 'Cycle of 5ths: C G D A E B F♯/G♭ …' },
     'chrom-up': { step: 1,  label: 'Chrom ↑', title: 'Chromatic up: C D♭ D E♭ E F …' },
     'chrom-down':{ step: -1, label: 'Chrom ↓', title: 'Chromatic down: C B B♭ A A♭ G …' },
     random:     { step: 0,  label: 'Random',  title: 'The keys of this group in a shuffled order' },
@@ -30,7 +30,7 @@
   const parseKey = (v) => { const [mode, letter, acc] = String(v).split(':'); return { mode, letter: +letter, acc: +acc }; };
   const pcOf = (v) => S.rootPcOf(parseKey(v));
   const keyOpt = (v) => [...$('keySel').options].find((o) => o.value === v);
-  const tonicOf = (v) => { try { return S.tonicName(parseKey(v)); } catch (e) { const o = keyOpt(v); return o ? o.textContent.split(' · ')[0].split(' ')[0] : v; } };
+  const tonicOf = (v) => { try { return (S.tonicLabel || S.tonicName)(parseKey(v)); } catch (e) { const o = keyOpt(v); return o ? o.textContent.split(' · ')[0].split(' ')[0] : v; } };
   function pickKey(mode, pc) {
     const c = S.keyChoice(mode, pc);
     return c ? c.value : null;
@@ -161,57 +161,87 @@
     if (chrom) return st.thruDir === 'flats' ? 'chrom-down' : 'chrom-up';
     return st.thruDir === 'flats' ? 'fourths' : 'fifths';
   }
-  function applyThruRange(opts) {
-    const jump = !!(opts && opts.jump);
-    if (!st.key || st.mode !== 'scales' || st.thruKeys < 2) return null;
-    const start = $('keySel') && $('keySel').value;
-    if (!start) return null;
-    const dir = DIRS.includes(thruDirId()) ? thruDirId() : 'fourths';
-    const list = (S.thruKeyList ? S.thruKeyList(st.thruKeys) : []);
-    const wanted = list.map((sg) => sg.value).filter(Boolean);
-    if (!wanted.length) return null;
-    const mode = start.split(':')[0];
-    const form = st.key.mode === 'minor' ? st.minorForm : st.key.mode === 'dim' ? st.dimForm : null;
+  function wheelDir() {
+    const o = window.__keyWheel && window.__keyWheel.order();
+    if (o === 'chrom') return st.thruDir === 'flats' ? 'chrom-down' : 'chrom-up';
+    return o === 'fourths' ? 'fourths' : 'fifths';
+  }
+  function findScaleGroup(mode, form) {
+    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && g.mode === mode && (form == null || g.form === form));
+    if (!hits.length) return null;
+    return hits.find(({ g }) => g.id === activeId) || hits[0];
+  }
+  // Fill or update the Scale chosen list for the scale now on the Practise tab:
+  // every key of that type, in the wheel’s Order, all ticked (existing on/off is kept by pitch).
+  function syncChosenList(opts) {
+    opts = opts || {};
+    if (st.mode && st.mode !== 'scales' && !opts.force) { render(); return null; }
+    if (!st.key) { render(); return null; }
+    const mode = st.key.mode;
+    const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
     const pat = patOk(st.pattern) ? st.pattern : 'straight';
-    const hits = items.filter((g) => g.kind !== 'longtones' && g.mode === mode && g.pattern === pat && (form == null || g.form === form));
-    let g = hits[0] || null;
-    const byKey = new Map();
-    if (g) g.keys.forEach((k) => { if (k && k.key && !byKey.has(k.key)) byKey.set(k.key, k); });
-    const row = (v, on) => {
-      const old = byKey.get(v);
-      if (old) return { ...old, on: !!on };
-      return { id: uid(), on: !!on, key: v, tempo: null, reps: (g && g.reps) || 1 };
-    };
+    const start = ($('keySel') && $('keySel').value) || startKeyFor(mode);
+    if (!start) { render(); return null; }
+    const hit = findScaleGroup(mode, form);
+    let g = hit && hit.g;
+    const keepCustom = !!(g && g.customOrder && !opts.reorder);
+    const keepRandom = !!(g && g.dir === 'random' && !opts.reorder);
+    const dir = keepRandom ? 'random' : (opts.dir && DIRS.includes(opts.dir) && opts.dir !== 'random' ? opts.dir : wheelDir());
+    if (opts.metaOnly && g) {
+      g.pattern = pat;
+      g.form = form;
+      if (st.tempo) g.tempo = st.tempo;
+      g.upDown = st.upDown !== false;
+      save(); render();
+      return g;
+    }
+    const n = nKeysFor(mode);
+    const cycleDir = dir === 'random' ? 'fifths' : dir;
+    const fresh = makeKeys(start, cycleDir, n);
+    const byPc = new Map();
+    const prev = (items[activeIndex()] && items[activeIndex()].kind !== 'longtones') ? items[activeIndex()] : null;
+    const inherit = g || prev;
+    if (inherit) inherit.keys.forEach((k) => { if (k && k.key && !byPc.has(pcOf(k.key))) byPc.set(pcOf(k.key), k); });
     const seen = new Set();
-    const keys = [];
-    wanted.forEach((v) => { if (!seen.has(v)) { keys.push(row(v, true)); seen.add(v); } });
-    const restDir = dir === 'random' ? 'fourths' : dir;
-    makeKeys(start, restDir, nKeysFor(mode)).forEach((k) => {
-      if (!seen.has(k.key)) { keys.push(row(k.key, false)); seen.add(k.key); }
+    const seq = [];
+    if ((keepRandom || keepCustom) && g) {
+      g.keys.forEach((k) => { if (k && k.key) { const pc = pcOf(k.key); if (!seen.has(pc)) { seq.push(k.key); seen.add(pc); } } });
+    }
+    fresh.forEach((k) => { const pc = pcOf(k.key); if (!seen.has(pc)) { seq.push(k.key); seen.add(pc); } });
+    const built = seq.map((v) => {
+      const old = byPc.get(pcOf(v));
+      if (old) return { ...old, key: v };
+      return { id: uid(), on: true, key: v, tempo: null, reps: (g && g.reps) || 1 };
     });
     if (g) {
-      g.start = start;
+      if (!keepRandom && !keepCustom) g.start = start;
       g.dir = dir;
       g.form = form;
       g.pattern = pat;
       if (st.tempo) g.tempo = st.tempo;
       g.upDown = st.upDown !== false;
-      g.keys = keys;
-      g.customOrder = false;
+      g.keys = built;
+      if (dir !== 'random' && !keepCustom) g.customOrder = false;
       g.on = true;
       g.open = true;
       activeId = g.id;
     } else {
-      g = cleanGroup({ start, form, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir, keys, customOrder: false });
+      g = cleanGroup({ start, form, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir, keys: built, customOrder: false });
       if (!g) return null;
-      g.keys = keys.map(cleanKey).filter(Boolean);
       items.push(g);
       activeId = g.id;
       g.open = true;
     }
     save();
     render();
-    if (jump) showChosen();
+    return g;
+  }
+  function applyThruRange(opts) {
+    const jump = !!(opts && opts.jump);
+    if (!st.key || st.mode !== 'scales') return null;
+    const dir = DIRS.includes(thruDirId()) && thruDirId() !== 'random' ? thruDirId() : null;
+    const g = syncChosenList({ reorder: true, dir: dir || undefined });
+    if (g && jump) showChosen();
     return g;
   }
   function showChosen() {
@@ -298,29 +328,28 @@
   }
   function fillType() {
     const sel = $('splType'); if (!sel) return;
-    const gi = activeIndex();
-    const cur = items[gi] ? 'g:' + items[gi].id : '';
+    const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
+    const mode = (g && g.kind !== 'longtones' && g.mode) || (st.key && st.key.mode) || '';
     const modes = Object.keys(S.MODE_INFO || {});
     sel.innerHTML = '';
-    if (!items.length) {
-      const z = document.createElement('option'); z.value = ''; z.textContent = 'Choose a scale type…';
-      sel.appendChild(z);
-    } else {
-      const yours = document.createElement('optgroup'); yours.label = 'Scale chosen';
-      items.forEach((g) => {
-        const o = document.createElement('option'); o.value = 'g:' + g.id; o.textContent = typeLabel(g);
-        yours.appendChild(o);
-      });
-      sel.appendChild(yours);
-    }
-    const startG = document.createElement('optgroup'); startG.label = 'Start a scale type';
-    modes.forEach((mode) => {
-      const o = document.createElement('option'); o.value = 'type:' + mode; o.textContent = typeShort(mode);
-      startG.appendChild(o);
+    const gTypes = document.createElement('optgroup'); gTypes.label = 'Scale';
+    modes.forEach((m) => {
+      const o = document.createElement('option'); o.value = 'type:' + m; o.textContent = typeShort(m);
+      gTypes.appendChild(o);
     });
-    sel.appendChild(startG);
-    sel.value = cur;
-    if (cur && sel.value !== cur) sel.value = '';
+    sel.appendChild(gTypes);
+    const longs = items.filter((x) => x.kind === 'longtones');
+    if (longs.length) {
+      const lg = document.createElement('optgroup'); lg.label = 'Long tones';
+      longs.forEach((x) => {
+        const o = document.createElement('option'); o.value = 'g:' + x.id; o.textContent = typeLabel(x);
+        lg.appendChild(o);
+      });
+      sel.appendChild(lg);
+    }
+    if (g && g.kind === 'longtones') sel.value = 'g:' + g.id;
+    else if (mode) sel.value = 'type:' + mode;
+    if (mode && sel.value !== 'type:' + mode && !(g && g.kind === 'longtones')) sel.value = 'type:' + mode;
   }
   function nKeysFor(mode) {
     if (mode === 'dim') return 3;
@@ -337,17 +366,12 @@
   }
   function ensureType(mode) {
     if (!S.MODE_INFO || !S.MODE_INFO[mode]) return null;
-    const form = mode === 'minor' ? st.minorForm : mode === 'dim' ? st.dimForm : null;
-    const pat = patOk(st.pattern) ? st.pattern : 'straight';
-    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && g.mode === mode && (form == null || g.form === form));
-    const hit = hits.find(({ g }) => g.pattern === pat) || hits[0];
-    if (hit) { setActive(hit.i); return hit.g; }
-    const startK = startKeyFor(mode);
-    const g = cleanGroup({ start: startK, form, pattern: pat, tempo: st.tempo || 100, upDown: st.upDown !== false, reps: 1, dir: 'fourths', keys: makeKeys(startK, 'fourths', nKeysFor(mode)) });
-    if (!g) { note('Couldn’t start that scale type'); return null; }
-    items.push(g); activeId = g.id; g.open = true; save(); render();
-    note('Showing “' + groupTitle(g) + '” on its own');
-    return g;
+    const ss = $('scaleSel');
+    if (ss && ss.value !== mode) {
+      ss.value = mode;
+      ss.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return syncChosenList();
   }
   function render() {
     const gi = activeIndex();
@@ -382,8 +406,9 @@
         <span title="Tempo for every key in this group, unless a key has its own">♩</span>
         <input type="number" min="40" max="240" step="1" data-a="gtempo" value="${g.tempo}" title="Tempo for this group (40–240 beats per minute)">
         <select data-a="greps" title="Set every key in this scale to this many repeats. This is an override: it updates each key’s own setting.">${[1,2,3,4,5,6,7,8].map((n) => `<option value="${n}"${n === g.reps ? ' selected' : ''}>×${n}</option>`).join('')}</select>
-        <select data-a="gdir" title="${esc(DIR[g.dir].title)}. Changing this re-orders the keys (you’ll be asked first if you have dragged them yourself).">${dirOptions(g)}</select>
-        ${g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button>` : ''}
+        <select id="splDir" hidden data-a="gdir" title="${esc((DIR[g.dir] || {}).title || '')}">${dirOptions(g)}</select>
+        <span class="spl-dirlab" title="The key order follows the Order control on the wheel (Fifths, Fourths or Chromatic).">${esc((DIR[g.dir] || {}).label || '')}</span>
+        ${g.dir === 'random' ? `<button type="button" class="spl-ib" data-a="reshuffle" title="Shuffle the keys of this group into a new random order">🔀</button><button type="button" class="pill spl-follow" data-a="followorder" title="Put the keys back into the Order set on the wheel">Follow Order</button>` : `<button type="button" class="pill spl-follow" data-a="userandom" title="Shuffle these keys into a random order">Random</button>`}
         <span class="spl-ud" title="${g.upDown ? 'Up and back down' : 'Up only'}">${g.upDown ? '⇅' : '↑'}</span>
       </div>
       ${g.dir === 'random' ? `<label class="spl-shuff" title="When the list loops, shuffle this group’s keys again"><input type="checkbox" data-a="shuffleloop" ${g.shuffleOnLoop ? 'checked' : ''}> Shuffle each time the list loops</label>` : ''}
@@ -455,6 +480,8 @@
     else if (act === 'gdel') { if (!window.confirm(`Remove “${groupTitle(g)}” from Scale chosen?`)) return; if (P.on && queue()[P.qi] && queue()[P.qi].gi === gi) stopList('Stopped (scale removed)'); items.splice(gi, 1); if (!items.some((x) => x.id === activeId)) activeId = items[Math.min(gi, items.length - 1)] ? items[Math.min(gi, items.length - 1)].id : null; save(); render(); }
     else if (act === 'gset') { const c = currentGroup('just'); if (!c) { note('Choose a scale on the Practise tab first'); return; } g.mode = c.mode; g.form = c.form; g.pattern = c.pattern; g.tempo = c.tempo; g.upDown = c.upDown; save(); render(); note(`Group is now “${groupTitle(g)}”`); }
     else if (act === 'reshuffle') { g.keys = shuffle(g.keys.slice()); g.customOrder = false; save(); render(); note('Keys shuffled'); }
+    else if (act === 'userandom') setDir(g, 'random', { force: true });
+    else if (act === 'followorder') setDir(g, wheelDir(), { force: true });
     else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
     else if (act === 'gpick' && g.kind !== 'longtones') { if (!P.on) { applyKeyItem(g, tickedKeys(g)[0] || g.keys[0]); render(); } }
     else if (act === 'lpick' && window.__lt) { if (!P.on) window.__lt.openFromList(g); }
@@ -699,7 +726,20 @@
   $('splTabSet').addEventListener('click', () => tab(false));
   $('splTabList').addEventListener('click', () => tab(true));
   if ($('splTabPrefs')) $('splTabPrefs').addEventListener('click', () => tab('prefs'));
+
+  // The list fills itself from the scale you pick, so the old add/preset controls are unused. Ids are kept.
+  ['splAdd', 'splAddHow', 'splPreset', 'splAddHere', 'splAddHowHere'].forEach((id) => { const n = $(id); if (n) n.hidden = true; });
+  document.querySelectorAll('.spl-top, .spl-add-row').forEach((n) => { n.hidden = true; });
+
+  const afterUi = (fn) => () => setTimeout(fn, 0);
+  if ($('scaleSel')) $('scaleSel').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
+  if ($('patternSel')) $('patternSel').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
+  ['formSeg', 'dimSeg'].forEach((id) => { const n = $(id); if (n) n.addEventListener('click', afterUi(() => syncChosenList({ metaOnly: true }))); });
+  if ($('kwOrderSeg')) $('kwOrderSeg').addEventListener('click', afterUi(() => syncChosenList({ reorder: true })));
+  if ($('upDown')) $('upDown').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
+
   load(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
+  if (st.mode === 'scales' && st.key) syncChosenList();
   try {
     const saved = localStorage.getItem('saxStudio.splTab');
     if (saved === 'list') tab(true);
@@ -711,6 +751,6 @@
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save,
-    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen,
+    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
   };
 })();

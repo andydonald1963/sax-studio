@@ -151,6 +151,13 @@
   const spellOct = (sp) => Math.floor((sp.midi - sp.acc) / 12) - 1;
   const spelledName = (sp, withOct = true) => LETTERS[sp.letter] + ACC_SYM[sp.acc] + (withOct ? spellOct(sp) : '');
   const tonicName = (k) => LETTERS[k.letter] + ACC_SYM[k.acc];
+  // F♯ and G♭ are the same pitch (the tritone from C), the turning point of the circle.
+  // Lists and other key labels show both names; the stave still uses one spelling.
+  const tonicLabel = (k, asMinor) => {
+    if (!k) return '';
+    if (rootPcOf(k) === 6) return asMinor ? 'F♯m/G♭m' : 'F♯/G♭';
+    return tonicName(k) + (asMinor ? 'm' : '');
+  };
   const DIM_NAME = { hw: 'half-whole diminished', wh: 'whole-half diminished' };
   const keyLabel = (k) => (k.mode === 'dim' ? `${tonicName(k)} ${DIM_NAME[state.dimForm]}` : `${tonicName(k)} ${modeInfo(k).name}`);
   const openKey = (k) => !!modeInfo(k).open;
@@ -1486,7 +1493,7 @@
     const opts = [];
     for (let n = 1; n <= 12; n++) {
       const pc = mod(thruPosPc(n) + (modeInfo(k).ring === 'minor' ? 9 : 0), 12), c = keyChoice(k.mode, pc);
-      const nm = c ? tonicName(c.key) + (k.mode === 'minor' ? 'm' : '') : '';
+      const nm = c ? tonicLabel(c.key, k.mode === 'minor') : '';
       opts.push(`<option value="${n}">${n} · ${nm}</option>`);
     }
     const html = opts.join('');
@@ -4938,7 +4945,7 @@
   // hooks for automated testing
   window.__sax = {
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
-    applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
+    applyKeyValue, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,

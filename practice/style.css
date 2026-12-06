@@ -3501,3 +3501,10 @@ body.sleeve-a3[data-mode="longtones"] .c-wheel .why-btn.kw-why { display: none !
   body.sleeve-a3.chord-win .lp-sleeve.cover59 > .keys-card,
   body.sleeve-a3.chord-cards .lp-sleeve.cover59 > .keys-card { margin-top: .15cqw; padding-bottom: .2cqw; }
 }
+
+/* v14: Scale chosen fills itself; the old add/preset row is unused but its ids stay in the page */
+.spl-top[hidden], .spl-add-row[hidden],
+#splAdd[hidden], #splAddHow[hidden], #splPreset[hidden],
+#splAddHere[hidden], #splAddHowHere[hidden] { display: none !important; }
+.spl-dirlab { font: 700 .68rem/1.2 var(--narrow); color: #9ad4da; letter-spacing: .04em; white-space: nowrap; }
+.spl-follow { width: auto !important; padding: .12rem .4rem; font-size: .68rem; }
