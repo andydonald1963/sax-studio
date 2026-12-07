@@ -5616,12 +5616,16 @@
       + '</div>'
       + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
+  // Root at midRoot so spellings (F♯, E♯, B♯, flats) land on the right staff octave.
+  // This VexFlow build has addModifier, not the older addAccidental.
+  function voicedKeyChord(c) {
+    return clampVoicing(voiceChord(c.root, c.q, 0, midRoot(c)));
+  }
   function drawKeyChordMini(el, c) {
     if (!el || !c || typeof VF === 'undefined') return;
     el.innerHTML = '';
-    const v = clampVoicing(voiceChord(c.root, c.q, 0, 60));
+    const v = voicedKeyChord(c);
     const keys = v.map((t) => LETTERS[t.letter].toLowerCase() + '/' + spellOct(t));
-    const W = Math.max(120, el.clientWidth || 132), H = 44;
     try {
       const renderer = new VF.Renderer(el, VF.Renderer.Backends.SVG);
       renderer.resize(220, 70);
@@ -5630,10 +5634,7 @@
       stave.addClef('treble').setContext(ctx).draw();
       const note = new VF.StaveNote({ clef: 'treble', keys, duration: 'w' });
       v.forEach((t, i) => {
-        if (t.acc === 1) note.addAccidental(i, new VF.Accidental('#'));
-        else if (t.acc === -1) note.addAccidental(i, new VF.Accidental('b'));
-        else if (t.acc === 2) note.addAccidental(i, new VF.Accidental('##'));
-        else if (t.acc === -2) note.addAccidental(i, new VF.Accidental('bb'));
+        if (t.acc) note.addModifier(new VF.Accidental(ACC_VF[t.acc]), i);
       });
       VF.Formatter.FormatAndDraw(ctx, stave, [note]);
       const svg = el.querySelector('svg');
@@ -5649,23 +5650,24 @@
           svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
         }
       }
-    } catch (err) { /* a missing glyph should not break the sheet */ }
+    } catch (err) { console.warn('key-chord mini stave', err); }
   }
   let keyChordsCache = [];
   function previewKeyChord(c) {
     if (!c) return;
-    const v = clampVoicing(voiceChord(c.root, c.q, 0, 60));
+    const v = voicedKeyChord(c);
     const midis = v.map((t) => t.midi + TRANSPOSE); // piano is concert
-    const go = () => loadBank('piano').then(async (bk) => {
+    // Piano only — do not call loadTone() with no name (that tried to load "undefined").
+    return loadBank('piano').then(async (bk) => {
       await ensureAudio();
-      if (!bk || !bk.sampler) return;
+      if (!bk || !bk.sampler) return { midis, played: 0 };
       const now = Tone.now() + 0.02;
+      let played = 0;
       midis.forEach((m) => {
-        try { bk.sampler.triggerAttackRelease(Tone.Frequency(m, 'midi').toNote(), 1.4, now, 0.7); } catch (e) {}
+        try { bk.sampler.triggerAttackRelease(Tone.Frequency(m, 'midi').toNote(), 1.4, now, 0.7); played++; } catch (e) { console.warn(e); }
       });
+      return { midis, played };
     });
-    if (typeof loadTone === 'function') return loadTone().then(go);
-    return go();
   }
   function openKeyChordsHelp() {
     const dlg = $('keyChordsHelp'), body = $('keyChordsBody');
@@ -5727,6 +5729,6 @@
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
-    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();
