@@ -62,8 +62,23 @@
     else { playing = !!(window.__tx && window.__tx.player.playing); recording = !!(window.__takes && window.__takes.rec && window.__takes.rec()); }
     return { type: 'sax:status', app, playing, recording, hints: !!(window.__help && window.__help.hints()) };
   }
+  // "Smoother sound on tablets": the pane you are not looking at parks its audio engine, so only one runs at a time
+  const smoothOn = () => !!(window.__smoothAudio && window.__smoothAudio.on());
+  const ctxOf = () => (app === 'practice' ? (window.__sax && window.__sax.audioContext && window.__sax.audioContext()) : (window.__tx && window.__tx.audioIfAny && window.__tx.audioIfAny()));
+  const busy = () => {
+    if (app === 'practice') {
+      const S = window.__sax, tn = document.getElementById('tunerOn');
+      return !!((S && (S.isPlaying() || S.playStateNow() === 'metro')) || (window.__lt && window.__lt.running && window.__lt.running()) || (window.__spl && window.__spl.state().on) || (tn && tn.checked));
+    }
+    return !!((window.__takes && window.__takes.rec && window.__takes.rec()) || (window.__tx && window.__tx.player.playing));
+  };
+  let parkT = null;
+  function park() { clearTimeout(parkT); if (!smoothOn()) return; parkT = setTimeout(() => { const c = ctxOf(); if (c && c.state === 'running' && !busy()) c.suspend().catch(() => {}); }, 600); }
+  function unpark() { clearTimeout(parkT); const c = ctxOf(); if (c && c.state === 'suspended' && smoothOn()) c.resume().catch(() => {}); }
+  window.__parkAudio = { park, unpark };
   window.addEventListener('message', (e) => {
     const d = e.data || {}; if (typeof d !== 'object' || !d.type) return;
+    if (d.type === 'sax:pause') park(); else if (d.type === 'sax:focus') unpark();
     if (d.type === 'sax:pause') pause();
     else if (d.type === 'sax:break-pause') breakPause();
     else if (d.type === 'sax:break-resume') breakResume();

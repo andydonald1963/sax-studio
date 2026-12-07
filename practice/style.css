@@ -3690,3 +3690,11 @@ body.sleeve-a3 .stave-play .chord-boxacc span{
 }
 body.sleeve-a3 .stave-play .chord-boxacc[hidden]{display:none!important}
 body.sleeve-a3 .stave-play .chord-boxacc input{margin:0;flex:0 0 auto}
+
+/* v27: Smoother sound on tablets (Settings → Sound & stave) */
+.smooth-ctl { flex-wrap: wrap; align-items: center; gap: .15rem .5rem; }
+.smooth-ctl .smooth-note { flex: 1 1 100%; margin: .1rem 0 0; color: #5a574f; }
+.smooth-ctl .pill { margin-top: .2rem; }
+
+/* v27 (Smoother sound on tablets): fade the circle's trail in a few steps, not every frame (fill cannot be animated on the GPU) */
+.smooth-audio .kc-seg.trail .kc-shape { animation: kcTrail 1.2s steps(5, end) forwards; }

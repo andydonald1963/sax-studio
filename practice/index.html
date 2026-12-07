@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=26">
-<link rel="stylesheet" href="style.css?v=26">
+<link rel="stylesheet" href="fonts.css?v=27">
+<link rel="stylesheet" href="style.css?v=27">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -354,6 +354,11 @@
           <button data-v="concert">Concert pitch</button>
         </div>
       </div>
+      <div class="ctl smooth-ctl">
+        <label class="switch" title="A larger sound buffer, a shorter reverb tail and only the sounds you need kept in memory, so playback is steadier on a slow tablet. Keys you tap on the screen may answer a little later. It starts working when the app is restarted."><input type="checkbox" id="smoothAudio"> <span>Smoother sound on tablets</span></label>
+        <p class="small smooth-note" id="smoothNote">On by default for touch screens. Steadier on a slow tablet; keys you tap may answer a little later.</p>
+        <button type="button" class="pill" id="smoothRestart" hidden>Restart the app to use it</button>
+      </div>
     </section>
       </div>
     </details>
@@ -631,6 +636,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
+<script src="../smooth.js?v=27"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -718,9 +724,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=26"></script>
-<script src="scale-playlist.js?v=26"></script>
-<script src="longtones.js?v=26"></script>
+<script src="app.js?v=27"></script>
+<script src="scale-playlist.js?v=27"></script>
+<script src="longtones.js?v=27"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -803,8 +809,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=26"></script>
-<script src="bridge.js?v=26"></script>
+<script src="help.js?v=27"></script>
+<script src="bridge.js?v=27"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
@@ -1181,7 +1187,13 @@ window.__helpSteps = [
     }
     function onNote(e) {
       var d = e.detail, pc = ((d.midi % 12) + 12) % 12;
-      if (cur !== null && cur !== pc) { var p = segs[cur].g; p.classList.remove('now', 'trail'); void p.getBBox(); p.classList.add('trail'); }
+      if (cur !== null && cur !== pc) {
+        var p = segs[cur].g; p.classList.remove('now', 'trail');
+        if (window.__smoothAudio && window.__smoothAudio.on()) {
+          // v27 (tablets): restart the fading trail two frames later instead of forcing a layout on every note
+          requestAnimationFrame(function () { requestAnimationFrame(function () { if (!p.classList.contains('now')) p.classList.add('trail'); }); });
+        } else { void p.getBBox(); p.classList.add('trail'); }
+      }
       segs.forEach(function (o, k) { if (k !== pc && o.g.classList.contains('now')) { o.g.classList.remove('now'); o.g.classList.add('trail'); } });   // after a block chord
       var s = segs[pc];
       s.lab.textContent = d.written.replace(/-?\d+$/, '');     // spell it exactly as the stave does

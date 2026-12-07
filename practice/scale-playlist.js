@@ -557,14 +557,14 @@
   function queue() {
     const out = [];
     const gi = activeIndex(), g = items[gi];
-    if (!g || g.on === false) return out;
+    if (!g) return out;   // (v27: the ticked rows decide; the group tick is only a summary of them)
     if (g.kind === 'longtones') tickedNotes(g).forEach((n, i, a) => out.push({ type: 'lt', gi, ki: g.notes.indexOf(n), g, n, first: i === 0, last: i === a.length - 1 }));
     else tickedKeys(g).forEach((k, i, a) => out.push({ type: 'key', gi, ki: g.keys.indexOf(k), g, k, first: i === 0, last: i === a.length - 1 }));
     return out;
   }
   function keyCount() {
     const g = items[activeIndex()];
-    if (!g || g.on === false) return 0;
+    if (!g) return 0;
     return g.kind === 'longtones' ? tickedNotes(g).length : tickedKeys(g).length;
   }
   // Find a playlist row by unique id or stored row index. Do not match on key/value
@@ -1070,11 +1070,11 @@
     const litG = now && now.gi === gi;
     const names = g.keys.filter((k) => k.on).map((k) => keyRowMain(g, k)).join(', ') || 'none ticked';
     const fold = g.open ? '▾' : '▸';
-    return `<li class="spl-g${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="group" draggable="true">
+    return `<li class="spl-g${litG ? ' now' : ''}${!nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="group" draggable="true">
       <div class="spl-ghd r1">
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <button type="button" class="spl-ib spl-fold ib" data-a="fold" title="${g.open ? 'Hide the keys of this group' : 'Show the keys of this group'}">${fold}</button>
-        <input type="checkbox" data-a="gon" ${nOn && g.on !== false ? 'checked' : ''} ${mixed ? 'data-mixed="1"' : ''} title="Tick or untick every key in this group">
+        <input type="checkbox" data-a="gon" ${nOn ? 'checked' : ''} ${mixed ? 'data-mixed="1"' : ''} title="Tick or untick every key in this group">
         <span class="spl-name" data-a="gpick" title="${esc(typeLabel(g))}: ${esc(names)}">${esc(typeLabel(g))}</span>
         <button type="button" class="spl-ib ib" data-a="gup" title="Move this group up"${gi === 0 ? ' disabled' : ''}>↑</button>
         <button type="button" class="spl-ib ib" data-a="gdown" title="Move this group down"${gi === items.length - 1 ? ' disabled' : ''}>↓</button>
@@ -1122,11 +1122,11 @@
     const nOn = tickedNotes(g).length, mixed = nOn > 0 && nOn < g.notes.length;
     const litG = now && now.gi === gi;
     const names = g.notes.filter((n) => n.on).map((n) => noteName(n.midi)).join(', ') || 'none ticked';
-    return `<li class="spl-g spl-lt${litG ? ' now' : ''}${g.on === false || !nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="longtones" draggable="true">
+    return `<li class="spl-g spl-lt${litG ? ' now' : ''}${!nOn ? ' off' : ''}${g.open ? ' open' : ''}" data-gi="${gi}" data-kind="longtones" draggable="true">
       <div class="spl-ghd r1">
         <span class="grip" title="Drag to change the order">⋮⋮</span>
         <button type="button" class="spl-ib spl-fold ib" data-a="fold" title="${g.open ? 'Hide the notes' : 'Show the notes'}">${g.open ? '▾' : '▸'}</button>
-        <input type="checkbox" data-a="gon" ${nOn && g.on !== false ? 'checked' : ''} title="Tick or untick every note in this exercise">
+        <input type="checkbox" data-a="gon" ${nOn ? 'checked' : ''} title="Tick or untick every note in this exercise">
         <span class="spl-name" data-a="lpick" title="${esc(longTitle(g))}">${esc(longTitle(g))}</span>
         <button type="button" class="spl-ib ib" data-a="gup" title="Move this group up"${gi === 0 ? ' disabled' : ''}>↑</button>
         <button type="button" class="spl-ib ib" data-a="gdown" title="Move this group down"${gi === items.length - 1 ? ' disabled' : ''}>↓</button>
@@ -1199,9 +1199,11 @@
     else if (a === 'gdir') setDir(g, e.target.value);
     else if (a === 'shuffleloop') g.shuffleOnLoop = e.target.checked;
     else if (a === 'ktempo' && ki >= 0) { const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v))); }
+    if (a === 'on' || a === 'gon') g.on = kids(g).some((x) => x.on);   // v27: a group with any ticked row is on, so one tick alone plays
     save();
     if (a === 'on' || a === 'gon' || a === 'kreps' || a === 'greps') queueChanged();
     else render();
+    if (a === 'on' && ki >= 0) showTicked(g, ki, e.target.checked);
     // restore mixed checkboxes after render
     requestAnimationFrame(markMixed);
   });
@@ -1276,6 +1278,31 @@
 
   // ---------- apply & play ----------
   function clickSeg(id, v) { const b = document.querySelector(`#${id} button[data-v="${v}"]`); if (b && !b.classList.contains('on')) b.click(); }
+  // v27: while stopped, the stave and wheel always show a ticked row. Index of the row on show, or -1.
+  function shownIdx(g) {
+    if (!g || g.kind === 'longtones' || !g.keys) return -1;
+    const v = $('keySel').value;
+    if (g.modesOf) { if (v !== (g.start || 'major:0:0')) return -1; const d = Math.max(1, st.startDeg || 1) - 1; return d < g.keys.length ? d : -1; }
+    return g.keys.findIndex((k) => k.key === v);
+  }
+  // A row was just ticked: show it. A row was just unticked: if it was the one on show, show the first ticked row.
+  // Nothing changes while a list or scale is playing (the live tick rules of v19 handle that).
+  function showTicked(g, ki, on) {
+    if (P.on || P.listRun || S.isPlaying()) return;
+    if (!g || g.kind === 'longtones' || st.mode !== 'scales' || st.scaleKind === 'patterns' || g !== items[activeIndex()]) return;
+    const t = tickedKeys(g); if (!t.length) return;
+    let k = null;
+    if (on && g.keys[ki] && g.keys[ki].on) k = g.keys[ki];
+    else if (!on) { const di = shownIdx(g); if (di >= 0 && !g.keys[di].on) k = t[0]; }
+    if (!k) return;
+    applyKeyItem(g, k); cursor = qIndex(items.indexOf(g), g.keys.indexOf(k)); render();
+  }
+  // Where a stopped Play starts: the ticked row on show, else the first ticked row. Never an unticked one.
+  function startQi(t) {
+    const g = items[activeIndex()], di = shownIdx(g);
+    if (di >= 0) { const i = g.keys[di].on ? t.findIndex((x) => x.ki === di) : -1; return i >= 0 ? i : 0; }
+    return t[cursor] ? cursor : 0;   // the key on show is not in this list: carry on from where the list was
+  }
   function applyKeyItem(g, k) {
     const prevSwitch = P.switching;
     P.switching = true;   // a key change would otherwise fire sax:stop and abort the playlist
@@ -1362,7 +1389,7 @@
   function play() {
     if (P.on) { stopList('Stopped'); return; }
     const t = queue(); if (!t.length) { note(items.length ? 'Tick at least one key (or long-tones note) to play' : 'Pick a scale first'); return; }
-    P.qi = (t[cursor] ? cursor : 0);
+    P.qi = startQi(t);
     const it0 = t[P.qi];
     // Put the first ticked key on the stave *before* playback starts, so Repeat
     // Continuous / Whole exercise (and a delayed sample load) cannot keep playing the previous key.
@@ -1406,7 +1433,7 @@
   }
   function step(dir) {
     const t = queue(); if (!t.length) return null;
-    const from = P.on ? P.qi : cursor;
+    const from = P.on ? P.qi : startQi(t);
     if (dir > 0) { const n = t.findIndex((_, i) => i > from); return n >= 0 ? n : (loopList ? 0 : null); }
     let p = -1; t.forEach((_, i) => { if (i < from) p = i; }); return p >= 0 ? p : (loopList ? t.length - 1 : null);
   }
@@ -1552,6 +1579,7 @@
 
   load(); migrateScaleStep(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
   if (st.mode === 'scales' && st.key) syncChosenList();
+  setTimeout(() => { const g = items[activeIndex()]; if (g) showTicked(g, -1, false); }, 500);   // v27: a saved list whose key on show is unticked opens on its first ticked row
   try {
     const saved = localStorage.getItem('saxStudio.splTab');
     if (saved === 'list') tab(true);
@@ -1571,10 +1599,10 @@
       const g = items[activeIndex()]; if (!g || !g.keys) return false;
       const hits = g.keys.filter((x) => x.key === value);
       if (hits.length !== 1) return false;
-      hits[0].on = !!on; save(); queueChanged(); return true;
+      hits[0].on = !!on; g.on = kids(g).some((x) => x.on); save(); queueChanged(); showTicked(g, g.keys.indexOf(hits[0]), !!on); return true;
     }, tickRow: (ki, on) => {
       const g = items[activeIndex()]; if (!g || !g.keys || !g.keys[ki]) return false;
-      g.keys[ki].on = !!on; save(); queueChanged(); return true;
+      g.keys[ki].on = !!on; g.on = kids(g).some((x) => x.on); save(); queueChanged(); showTicked(g, ki, !!on); return true;
     },
   };
 })();

@@ -701,11 +701,16 @@
   function drawPatternGroup() {
     // Colour the notes of the current pattern group on the plain scale; the sounding note stays red.
     const svg = $('stave') && $('stave').querySelector('svg'); if (!svg) return;
-    svg.querySelectorAll('.pat-band').forEach((n) => n.remove());
-    staveNoteEls.forEach((n) => { if (n.el) n.el.classList.remove('pat-group', 'faint'); });
-    const ov = patternOverlay(); if (!ov) return;
+    const ov = patternOverlay();
     const playing = state.playKey !== null && state.playKey !== undefined;
     let i = playing ? parseInt(state.playKey, 10) : 0; if (!(i >= 0)) i = 0;
+    // the tint only changes when the group changes (every few notes), so skip the measuring and redrawing in between
+    const sig = ov ? [staveGen, ovCacheKey, playing, Math.floor(i / ov.L), i >= ov.groupEnd].join('|') : staveGen + '|none';
+    if (sig === patSig && svg === patSvg) return;
+    patSig = sig; patSvg = svg;
+    svg.querySelectorAll('.pat-band').forEach((n) => n.remove());
+    staveNoteEls.forEach((n) => { if (n.el) n.el.classList.remove('pat-group', 'faint'); });
+    if (!ov) return;
     if (i >= ov.groupEnd) return;                 // the closing steps back to the root have no group tint
     const a = Math.floor(i / ov.L) * ov.L, NS = 'http://www.w3.org/2000/svg';
     const byLine = new Map();
@@ -737,6 +742,8 @@
 
   // ---------- notation ----------
   let staveNoteEls = [];   // [{ el, seqIndex, midi, line }]
+  let staveGen = 0;        // bumps every time the stave is redrawn, so per-note highlighting can skip work that cannot have changed
+  let patSig = '', patSvg = null, alterSig = '', alterSvg = null;
   let lineBoxes = [];      // per system: { y1, y2 } in drawing units
   let lastWidth = 0, lastHeight = 0;
 
@@ -749,7 +756,7 @@
     if (state.mode === 'prog') { bindProgBoard(); renderProgBoard(); } else if ($('progListCard')) $('progListCard').hidden = true;
     const el = $('stave');
     el.innerHTML = '';
-    staveNoteEls = []; lineBoxes = [];
+    staveNoteEls = []; lineBoxes = []; staveGen++;
     lastWidth = el.clientWidth; lastHeight = el.clientHeight;
     // concert spelling follows the concert key's letter (written D♭ major sounds as concert B major, not C♭)
     const dk = state.mode === 'scales' ? state.key : state.mode === 'prog' ? progKeySp() : state.drill ? (() => { const sc = buildScore(); return sc.pages[Math.min(state.drillPage || 0, sc.pages.length - 1)].key; })() : null;
@@ -1243,6 +1250,10 @@
     // Amber outline + degree label on notes that differ from the root's major scale.
     // Fill is left alone, so the teal pattern group and the red sounding note still read clearly.
     const svg = $('stave') && $('stave').querySelector('svg'); if (!svg) return;
+    // the rings depend on the stave and the key only, not on which note is sounding: draw them once per redraw
+    const sigA = [staveGen, JSON.stringify(state.key), state.modeEvery, state.modeEveryId, state.minorForm, state.startDeg].join('|');
+    if (sigA === alterSig && svg === alterSvg) return;
+    alterSig = sigA; alterSvg = svg;
     svg.querySelectorAll('.mode-alter-ring, .mode-alter-lab').forEach((n) => n.remove());
     staveNoteEls.forEach((n) => { if (n.el) n.el.classList.remove('mode-alter'); });
     const showAlters = !!(state.key && (state.modeEvery || state.key.mode === 'minor'));
@@ -1443,13 +1454,14 @@
   }
 
   // ---------- read-outs ----------
+  const setTxt = (id, v) => { const e = $(id); if (e && e.textContent !== v) e.textContent = v; };   // (a same-text write still restyles the page)
   function updateText() {
     const w = state.current;
-    $('writtenName').textContent = spelledName(writtenSpell(w, state.curHint));
-    $('concertName').textContent = spelledName(concertSpell(w, state.curHint));
-    $('freq').textContent = freq(w + TRANSPOSE).toFixed(1) + ' Hz';
-    $('register').textContent = register(w);
-    $('midiNums').textContent = `${w} / ${w + TRANSPOSE}`;
+    setTxt('writtenName', spelledName(writtenSpell(w, state.curHint)));
+    setTxt('concertName', spelledName(concertSpell(w, state.curHint)));
+    setTxt('freq', freq(w + TRANSPOSE).toFixed(1) + ' Hz');
+    setTxt('register', register(w));
+    setTxt('midiNums', `${w} / ${w + TRANSPOSE}`);
   }
   function updateInfo() { updateText(); if (state.key) markStave(); else drawStave(); }
 
@@ -1469,8 +1481,18 @@
 
   // ---------- audio ----------
   // 'interactive' latency for live playing; scheduled playback uses Tone's look-ahead on the audio clock
-  Tone.setContext(new Tone.Context({ latencyHint: 'interactive', lookAhead: 0.1 }));
+  // "Smoother sound on tablets": saved as saxStudio.smoothAudio ('1' on, '0' off, missing = automatic: touch screen and
+  // 8 or fewer processor cores). It needs a bigger audio buffer, so it is read once when Practice opens.
+  const SM = window.__smoothAudio || null;
+  const SMOOTH = !!(SM && SM.on());
+  document.documentElement.classList.toggle('smooth-audio', SMOOTH);
+  Tone.setContext(new Tone.Context(SMOOTH
+    ? { latencyHint: 'playback', lookAhead: 0.2, updateInterval: 0.05 }    // bigger buffer, more room before each note is due
+    : { latencyHint: 'interactive', lookAhead: 0.1 }));                    // desktop: unchanged (5 ms timing rule)
   const mainCtx = Tone.getContext();
+  // the sound reaches the speaker outputLatency after the audio clock says so: when smoothing, draw highlights then
+  const visualLag = () => { const r = mainCtx.rawContext; return Math.min(0.25, Math.max(0, (r.outputLatency || 0) || (r.baseLatency || 0))); };
+  if (SMOOTH) { const dr = Tone.getDraw(), sched = dr.schedule.bind(dr); dr.schedule = (fn, time) => sched(fn, time + visualLag()); }
   const volume = new Tone.Volume(-6).toDestination();
   // Tone.Offline swaps the global context while rendering (and doesn't restore it if the render throws):
   // make sure the live context is always the global one again
@@ -1496,7 +1518,7 @@
       beep.triggerAttackRelease('A4', 0.25, Tone.now() + 0.02, 0.6); setTimeout(() => beep.dispose(), 1500);
     }
   }));
-  const reverb = new Tone.Reverb({ decay: 1.8, preDelay: 0.005, wet: 0.14 }).connect(volume);
+  const reverb = new Tone.Reverb({ decay: SMOOTH ? 1.0 : 1.8, preDelay: 0.005, wet: 0.14 }).connect(volume);   // (a shorter tail is cheaper to compute)
   const trimmed = {};            // tone -> { note: AudioBuffer } (onset-aligned)
   const sampleOnsets = {};       // tone -> { note: onset (s) measured in the untrimmed sample }
   const sampleInfo = {};         // tone -> Map(concert midi -> { note, peak })
@@ -1520,6 +1542,34 @@
       document.head.appendChild(s);
     });
   }
+  // Smooth mode keeps only what the view needs in memory (a tablet may have 3 GB in all). Idle only: never while playing.
+  const audioBusy = () => { try { return Tone.getTransport().state === 'started'; } catch (e) { return false; } };
+  // Decode a few samples at a time when smoothing (each decoded file is several MB, and all at once is the memory peak)
+  async function eachPool(entries, fn, width = 3) {
+    if (!SMOOTH) { await Promise.all(entries.map(fn)); return; }
+    let i = 0;
+    await Promise.all(Array.from({ length: width }, async () => { while (i < entries.length) await fn(entries[i++]); }));
+  }
+  // Smooth mode, piano only: the recordings are long stereo (6–23 s). Keep the first 8 s (more than any chord is held) with a
+  // short fade-out, as one channel. Halves the memory twice over; on a tablet speaker the stereo width is hardly audible.
+  function leanPiano(buf) {
+    const sr = buf.sampleRate, len = Math.min(buf.length, Math.round(sr * 8)), out = new AudioBuffer({ length: len, numberOfChannels: 1, sampleRate: sr });
+    const dst = out.getChannelData(0), a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a;
+    for (let i = 0; i < len; i++) dst[i] = (a[i] + b[i]) * 0.5;
+    const fade = Math.min(len, Math.round(sr * 0.5));
+    if (len < buf.length) for (let i = 0; i < fade; i++) dst[len - 1 - i] *= i / fade;
+    return out;
+  }
+  function releaseTone(name) {
+    const s = samplers[name];
+    if (s) { try { s.releaseAll(); s.disconnect(); s.dispose(); } catch (e) { /* already gone */ } }
+    delete samplers[name]; delete trimmed[name]; delete rawBufs[name]; delete sampleInfo[name]; delete sampleOnsets[name]; delete loading[name];
+    if (window.SAX_SAMPLES) delete window.SAX_SAMPLES[name];
+  }
+  function pruneTones(keep) {
+    if (!SMOOTH || audioBusy()) return;
+    Object.keys(samplers).forEach((n) => { if (n !== keep) releaseTone(n); });
+  }
   function dataUrlToArrayBuffer(url) {
     const bin = atob(url.slice(url.indexOf(',') + 1));
     const buf = new Uint8Array(bin.length);
@@ -1534,7 +1584,7 @@
       const data = window.SAX_SAMPLES[name];
       const urls = {}, bufs = {}, ons = {}, raws = {};
       const failed = [];
-      await Promise.all(Object.entries(data).map(async ([note, url]) => {
+      await eachPool(Object.entries(data), async ([note, url]) => {
         let audio;
         try { audio = await mainCtx.rawContext.decodeAudioData(dataUrlToArrayBuffer(url)); }
         catch (err) { failed.push(note); console.error(`Could not decode sax sample ${name} ${note}`, err); return; }
@@ -1542,16 +1592,17 @@
         ons[note] = onsetOf(audio); raws[note] = audio;
         bufs[note] = trimTo(audio, ons[note] - PREROLL);
         urls[note] = new Tone.ToneAudioBuffer(bufs[note]);
-      }));
+      });
       if (!Object.keys(urls).length) throw new Error(`None of the ${name} sax samples could be decoded`);
       if (failed.length) setStatus(`${failed.length} sax samples failed to decode (see console)`, 'error');
-      trimmed[name] = bufs; sampleOnsets[name] = ons; rawBufs[name] = raws;
+      trimmed[name] = bufs; sampleOnsets[name] = ons; rawBufs[name] = SMOOTH ? {} : raws;   // (smooth: do not keep a second, untrimmed copy)
       // level reference and pitch of each trimmed sample (used for pitch-shift compensation and the timing test)
       sampleInfo[name] = new Map(Object.entries(bufs).map(([note, b]) => [Tone.Frequency(note).toMidi(),
         { note, peak: envOnset(raws[note].getChannelData(0), b.sampleRate, 0, b.sampleRate, null, true) }]));   // the peak the onset was measured against
-      const sampler = new Tone.Sampler({ urls, attack: SAMPLER_ATTACK, release: 0.35, curve: 'exponential' });
+      const sampler = new Tone.Sampler({ urls, attack: SAMPLER_ATTACK, release: SMOOTH ? 0.25 : 0.35, curve: 'exponential' });
       sampler.connect(reverb);
       samplers[name] = sampler;
+      if (SMOOTH) { if (window.SAX_SAMPLES) delete window.SAX_SAMPLES[name]; pruneTones(name); }   // drop the encoded text and the other tones
       return sampler;
     })();
     loading[name].catch(() => { delete loading[name]; });     // allow a retry after a failure
@@ -1657,7 +1708,7 @@
   let lightTimer = null;
   function flashBeat(accent, n) {
     const el = $('beatLight');
-    el.classList.remove('on', 'accent'); void el.offsetWidth;
+    el.classList.remove('on', 'accent'); if (!SMOOTH) void el.offsetWidth;   // (the forced layout is skipped when smoothing)
     el.classList.add('on'); if (accent) el.classList.add('accent');
     el.textContent = n;
     clearTimeout(lightTimer); lightTimer = setTimeout(() => el.classList.remove('on', 'accent'), 110);
@@ -2119,6 +2170,7 @@
     }
     highlight(); markStave();
     setPlayLabel();
+    schedulePrune();
     const nat = naturalEnd; naturalEnd = false;
     document.dispatchEvent(new CustomEvent('sax:stop', { detail: { natural: nat } }));
   }
@@ -2964,29 +3016,47 @@
     loading['bank:' + name] = (async () => {
       if (!(window.SAX_SAMPLES && window.SAX_SAMPLES[name])) await loadScript(BANK_FILES[name]);
       const data = window.SAX_SAMPLES[name], bufs = {}, info = new Map();
-      await Promise.all(Object.entries(data).map(async ([key, url]) => {
+      await eachPool(Object.entries(data), async ([key, url]) => {
         let audio;
         try { audio = await mainCtx.rawContext.decodeAudioData(dataUrlToArrayBuffer(url)); }
         catch (err) { console.error(`Could not decode ${name} sample ${key}`, err); return; }
         const on = onsetOf(audio);
         bufs[key] = trimTo(audio, on - PREROLL);
+        if (SMOOTH && name === 'piano') bufs[key] = leanPiano(bufs[key]);
         const peak = envOnset(audio.getChannelData(0), audio.sampleRate, 0, audio.sampleRate, null, true);
         info.set(name === 'piano' ? Tone.Frequency(key).toMidi() : key, { key, peak, onset: on });
-      }));
+      });
       if (!Object.keys(bufs).length) throw new Error(`None of the ${name} samples could be decoded`);
       const bank = { bufs, info };
       if (name === 'piano') {
         const urls = {}; Object.entries(bufs).forEach(([k, b]) => { urls[k] = new Tone.ToneAudioBuffer(b); });
-        bank.sampler = new Tone.Sampler({ urls, attack: SAMPLER_ATTACK, release: 1.2, curve: 'exponential' }).connect(pianoVol);
+        bank.sampler = new Tone.Sampler({ urls, attack: SAMPLER_ATTACK, release: SMOOTH ? 0.7 : 1.2, curve: 'exponential' }).connect(pianoVol);
       } else {
         bank.tbufs = {}; Object.entries(bufs).forEach(([k, b]) => { bank.tbufs[k] = new Tone.ToneAudioBuffer(b); });
       }
       banks[name] = bank;
+      if (SMOOTH && window.SAX_SAMPLES) delete window.SAX_SAMPLES[name];      // the encoded text is no longer needed
       return bank;
     })();
     loading['bank:' + name].catch(() => { delete loading['bank:' + name]; });
     return loading['bank:' + name];
   }
+  // Smooth mode: piano only where chords are used, drums only while they are switched on; loaded again when needed
+  function releaseBank(name) {
+    const b = banks[name]; if (!b) return;
+    if (b.sampler) { try { b.sampler.releaseAll(); b.sampler.disconnect(); b.sampler.dispose(); } catch (e) { /* */ } }
+    if (b.tbufs) Object.values(b.tbufs).forEach((x) => { try { x.dispose(); } catch (e) { /* */ } });
+    delete banks[name]; delete loading['bank:' + name];
+    if (window.SAX_SAMPLES) delete window.SAX_SAMPLES[name];
+  }
+  function pruneBanks() {
+    if (!SMOOTH || audioBusy() || playState !== 'idle') return;
+    const dlg = $('keyChordsHelp'); if (dlg && dlg.open) return;
+    const need = { piano: state.mode !== 'scales', drums: !!state.drumsOn };
+    Object.keys(banks).forEach((n) => { if (!need[n]) releaseBank(n); });
+  }
+  let pruneTimer = null;
+  const schedulePrune = () => { if (SMOOTH) { clearTimeout(pruneTimer); pruneTimer = setTimeout(pruneBanks, 1200); } };
   // load piano/drums for playback; a failure is reported but never stops the rest playing
   async function tryBank(name) {
     try { return await loadBank(name); }
@@ -5259,6 +5329,7 @@
     if (v === 'chords') wheelToChordRoot();
     refreshAll();
     if (v === 'prog') requestAnimationFrame(() => drawStave());
+    schedulePrune();
   });
   (function fillHarmony() {
     const add = (sel, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
@@ -5396,7 +5467,7 @@
   $('drumSel').addEventListener('change', (e) => { setDrumStyle(e.target.value); if (state.mode === 'prog') harmonyChanged(); });
   $('drumsOn').addEventListener('change', (e) => {
     state.drumsOn = e.target.checked;
-    if (state.drumsOn) loadBank('drums').catch((err) => console.error(err));
+    if (state.drumsOn) loadBank('drums').catch((err) => console.error(err)); else schedulePrune();
     if (state.mode === 'prog') harmonyChanged(); else setDrumStyle(state.drumStyle);
   });
   $('drumVol').addEventListener('input', (e) => { state.drumVol = +e.target.value; drumVol.volume.rampTo(state.drumVol, 0.05); });
@@ -5532,6 +5603,37 @@
       window.addEventListener('pointerdown', go, true); window.addEventListener('keydown', go, true);
     }
   } catch (err) { /* no storage */ }
+
+  // Settings → Sound & stave → "Smoother sound on tablets": saved at once, used the next time the app starts
+  (function bindSmoothAudio() {
+    const cb = $('smoothAudio'); if (!cb) return;
+    const note = $('smoothNote'), btn = $('smoothRestart');
+    cb.checked = SMOOTH;
+    const sync = () => {
+      const want = !!(SM && SM.on()), differs = want !== SMOOTH;
+      if (btn) btn.hidden = !differs;
+      if (note) note.textContent = differs ? 'Saved. It starts working when the app is restarted.'
+        : SMOOTH ? 'On. Steadier on a slow tablet; keys you tap on the screen may answer a little later.'
+        : 'Off. Turn it on if the sound crackles or the timing drags on a tablet.';
+    };
+    cb.addEventListener('change', () => { if (SM) SM.set(cb.checked); sync(); });
+    if (btn) btn.addEventListener('click', () => { try { (window.top || window).location.reload(); } catch (e) { location.reload(); } });
+    sync();
+  })();
+
+  // decoded audio held in memory, in bytes (32-bit float per sample): sax tones, piano, drums
+  function memInfo() {
+    const bytes = (b) => (b && b.length ? b.length * b.numberOfChannels * 4 : 0);
+    const sum = (o) => Object.values(o || {}).reduce((a, b) => a + bytes(b && b.get ? b.get() : b), 0);
+    const cnt = (o) => Object.keys(o || {}).length;
+    const out = { smooth: SMOOTH, tones: {}, banks: {}, total: 0 };
+    new Set([...Object.keys(trimmed), ...Object.keys(rawBufs)]).forEach((n) => {
+      out.tones[n] = { n: cnt(trimmed[n]), trimmed: sum(trimmed[n]), raw: sum(rawBufs[n]) };
+      out.total += out.tones[n].trimmed + out.tones[n].raw;
+    });
+    Object.keys(banks).forEach((n) => { out.banks[n] = { n: cnt(banks[n].bufs), bytes: sum(banks[n].bufs) }; out.total += out.banks[n].bytes; });
+    return out;
+  }
 
   // ---------- "Chords in this key" pop-up ----------
   const MIN_DIAT7 = [
@@ -5729,6 +5831,6 @@
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
-    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, memInfo, pruneBanks, pruneTones, smooth: () => SMOOTH, visualLag, audioContext: () => mainCtx.rawContext, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

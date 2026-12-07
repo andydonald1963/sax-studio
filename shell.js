@@ -10,11 +10,17 @@
   const post = (name, msg) => { const f = frames[name]; try { if (f && f.contentWindow) f.contentWindow.postMessage(msg, '*'); } catch (e) { /* */ } };
   let cur = null;
   const status = { practice: {}, transcribe: {} };
+  // Transcribe is its own page (its own copy of the notation library, fonts and an audio engine). On a tablet with
+  // "Smoother sound" on, it is only opened the first time you go there, so it does not take memory until it is used.
+  const lazyOn = !!(window.__smoothAudio && window.__smoothAudio.on());
+  const openFrame = (name) => { const f = frames[name]; if (f && !f.getAttribute('src') && f.dataset.src) f.src = f.dataset.src; };
+  if (!lazyOn) openFrame('transcribe');
 
   function show(name) {
     if (!panes[name]) name = 'practice';
     if (cur && cur !== name && frames[cur]) post(cur, { type: 'sax:pause' });   // pause what was playing; a recording carries on
     cur = name; store.set(TABKEY, name);
+    openFrame(name);
     for (const k in panes) { panes[k].classList.toggle('on', k === name); navs[k].classList.toggle('on', k === name); navs[k].setAttribute('aria-selected', k === name); }
     document.body.dataset.tab = name;
     if (name === 'log') renderLog();

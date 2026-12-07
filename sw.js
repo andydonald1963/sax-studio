@@ -1,7 +1,7 @@
 /* Sax Studio service worker.
    The cache name follows the build number. Bump VERSION with each
    release so a tablet picks up the new copy the next time it is online. */
-const VERSION = '26';
+const VERSION = '27';
 const CACHE = 'sax-studio-v' + VERSION;
 const BASE = new URL('.', self.location).href;
 
@@ -16,6 +16,7 @@ const PRECACHE = [
   'icons/icon-512-maskable.png',
   'icons/icon-512.png',
   'manifest.webmanifest',
+  'smooth.js',
   'sw.js',
   'practice/CREDITS.md',
   'practice/README.md',
