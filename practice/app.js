@@ -528,9 +528,39 @@
     const nUp = Math.max(1, upLen - k);
     return { ...sq, all: na, up: na.slice(0, nUp), down: na.slice(nUp), rootStart: k, groupEnd: sq.groupEnd != null ? (sq.cyclic ? na.length : Math.max(0, sq.groupEnd - k)) : sq.groupEnd };
   }
+  // After falling thirds or fourths reach the bottom of the horn, keep the same rising interval
+  // back to the lowest key note when that lands on it. Only walk the scale when a further pair
+  // would shoot past the key note (C major ends D–B, C; D major ends D–B, C♯–D).
+  function closeToTonic(u, out, span) {
+    if (!out.length || !u || !u.length) return out;
+    const rootPc = startOnPc();
+    if (mod(out[out.length - 1], 12) === rootPc) return out;
+    let t = -1;
+    for (let i = 0; i < u.length; i++) if (mod(u[i], 12) === rootPc) { t = i; break; }
+    if (t < 0) return out;
+    let li = u.lastIndexOf(out[out.length - 1]);
+    if (li < 0) { li = -1; for (let i = 0; i < u.length; i++) if (u[i] <= out[out.length - 1]) li = i; }
+    for (let i = li + 1; i < t; i++) {
+      if (i + span >= u.length) break;
+      if (u[i + span] > u[t]) break;
+      if (u[i] === out[out.length - 1]) continue;
+      out.push(u[i], u[i + span]);
+      if (mod(u[i], 12) === rootPc || mod(u[i + span], 12) === rootPc) return out;
+    }
+    if (mod(out[out.length - 1], 12) !== rootPc) {
+      let j = u.lastIndexOf(out[out.length - 1]);
+      if (j < 0) j = li;
+      const dir = Math.sign(t - j);
+      if (dir) for (let k = j + dir; k >= 0 && k < u.length; k += dir) {
+        if (u[k] !== out[out.length - 1]) out.push(u[k]);
+        if (k === t) break;
+      }
+    }
+    return out;
+  }
   function rawScaleSequence() {
     // Written midi numbers. Straight: lowest scale note -> highest -> back down -> up to the nearest root.
-    // Thirds: 1-3, 2-4, 3-5 … up; 8-6, 7-5 … down; then up to the nearest root.
+    // Thirds: 1-3, 2-4, 3-5 … up; 8-6, 7-5 … down; then in the same pattern (or a short scale close) to the key note.
     const ck = JSON.stringify([state.key, formOf(state.key), state.pattern, state.upDown, state.altissimo, state.loopMode, state.startRoot, state.startDeg]);
     if (seqCache && ck === seqCacheKey) return seqCache;
     const P = curPattern();
@@ -545,10 +575,11 @@
     if (state.loopMode === 'cont') {
       // Continuous: one seamless cycle with no root tail; the last note leads straight back into the first.
       if (state.pattern === 'thirds') {
-        // up: 1-3, 2-4 … ending on the top note; down: 7-5, 6-4 … ending 4-2 (u[3], u[1]),
-        // so the wrap u[1] -> u[0] is a scale step and the 1-3 pairing restarts in rhythm.
-        up = []; for (let i = 0; i + g < n; i++) up.push(u[i], u[i + g]);
-        down = []; for (let j = n - 2; j >= g + 1; j--) down.push(u[j], u[j - g]);
+        // Top (kept): last rising pair ends on the highest note; the first falling pair starts a step below, so the peak is not repeated.
+        // Bottom (v29): last falling pair ends on the lowest note; the rise restarts a step above, so the floor is not repeated
+        // (in C: … D–B | C–E). The leftover lowest note is only heard as the end of the last falling third.
+        up = []; for (let i = 1; i + g < n; i++) up.push(u[i], u[i + g]);
+        down = []; for (let j = n - 2; j >= g; j--) down.push(u[j], u[j - g]);
       } else {
         // up to the top, down to the note above the lowest, then wrap to the lowest
         up = u.slice();
@@ -562,7 +593,7 @@
       up = []; for (let i = 0; i + g < n; i++) up.push(u[i], u[i + g]);
       down = [];
       // the ascent ends on the top note, so the descent starts a step below it (7-5, 6-4 …) – no repeated pitch
-      if (state.upDown) { for (let j = n - 2; j >= g; j--) down.push(u[j], u[j - g]); thirdsEnd = up.length + down.length; down = down.concat(tail); }
+      if (state.upDown) { for (let j = n - 2; j >= g; j--) down.push(u[j], u[j - g]); thirdsEnd = up.length + down.length; closeToTonic(u, down, g); }
       else thirdsEnd = up.length;
     } else {
       up = u.slice();
@@ -615,20 +646,29 @@
       if (out.length && grp[0] === out[out.length - 1]) return false;
       grp.forEach((m) => { out.push(m); dirs.push(d); }); return true;
     };
-    for (let i = -mn; i + mx < n; i += step) push(cell.map((c) => u[i + deg(c)] + semi(c)), 1);
-    const upLen = out.length;
     const cont = state.loopMode === 'cont';
+    const riseFrom = (cont && state.pattern === 'fourths') ? 1 : -mn;   // v29: fourths continuous restarts a step above the lowest, like the top
+    for (let i = riseFrom; i + mx < n; i += step) push(cell.map((c) => u[i + deg(c)] + semi(c)), 1);
+    const upLen = out.length;
     let gEnd = out.length;
     if (state.upDown || cont) {
       const downGroups = [];
       if (P.mirror === false) for (let i = n - 1 - mx; i + mn >= 0; i -= step) downGroups.push(cell.map((c) => u[i + deg(c)] + semi(c)));
       else for (let i = n - 1 + mn; i - mx >= 0; i -= step) downGroups.push(cell.map((c) => u[i - deg(c)] - semi(c)));
-      // Continuous: the cycle must not end with the group it starts with, nor on the pitch it starts on
+      // Continuous: the cycle must not end with the group it starts with, nor on the pitch it starts on.
+      // Fourths (v29): keep the last falling fourth, which ends on the lowest note; the rise already starts a step above.
       const first = out.slice(0, cell.length).join();
-      while (cont && downGroups.length > 1 && (downGroups[downGroups.length - 1].join() === first || downGroups[downGroups.length - 1].slice(-1)[0] === out[0])) downGroups.pop();
+      const keepFloor = state.pattern === 'fourths';
+      while (cont && !keepFloor && downGroups.length > 1 && (downGroups[downGroups.length - 1].join() === first || downGroups[downGroups.length - 1].slice(-1)[0] === out[0])) downGroups.pop();
       downGroups.forEach((g) => push(g, -1));
       gEnd = out.length;
       if (!cont) {
+        if (state.pattern === 'fourths') {
+          const before = out.length;
+          closeToTonic(u, out, mx);
+          for (let i = before; i < out.length; i++) dirs.push(out[i] >= (out[i - 1] || out[i]) ? 1 : -1);
+        }
+        else {
         // step to the nearest root
         const rootPc = startOnPc();
         let li = u.indexOf(out[out.length - 1]);
@@ -642,6 +682,7 @@
             if (u[j] !== out[out.length - 1]) { out.push(u[j]); dirs.push(Math.sign(target - li)); }
             if (j === target) break;
           }
+        }
         }
       }
     }
