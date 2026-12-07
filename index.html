@@ -4,8 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio</title>
-<link rel="stylesheet" href="practice/fonts.css?v=24">
-<link rel="stylesheet" href="shell.css?v=24">
+<meta name="application-name" content="Sax Studio">
+<meta name="apple-mobile-web-app-title" content="Sax Studio">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1F7F86">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="practice/fonts.css?v=25">
+<link rel="stylesheet" href="shell.css?v=25">
 </head>
 <body>
 <nav class="topbar" aria-label="Sections">
@@ -32,8 +42,8 @@
   </div>
 </nav>
 <main class="stage">
-  <iframe id="framePractice" class="pane" src="practice/index.html?v=24" title="Practice" allow="microphone; autoplay"></iframe>
-  <iframe id="frameTranscribe" class="pane" src="transcribe/index.html" title="Transcribe" allow="microphone; autoplay"></iframe>
+  <iframe id="framePractice" class="pane" src="practice/index.html?v=25" title="Practice" allow="microphone; autoplay"></iframe>
+  <iframe id="frameTranscribe" class="pane" src="transcribe/index.html?v=25" title="Transcribe" allow="microphone; autoplay"></iframe>
   <section id="logPane" class="pane log-pane" aria-label="Practice log">
     <div class="log-main">
       <header class="log-head">
@@ -96,6 +106,6 @@
   <p><button type="button" class="chip" id="lhClose">Close</button></p>
 </dialog>
 <div class="hint-bubble" id="navBubble" hidden></div>
-<script src="shell.js?v=24"></script>
+<script src="shell.js?v=25"></script>
 </body>
 </html>

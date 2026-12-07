@@ -392,5 +392,13 @@
 
   window.__shell = { show, cur: () => cur, log: () => LOG, addEntry, renderLog, status, startBreak, endBreak, resumeBreak, breakState: () => ({ mode: breakMode, held: breakHeld, chimed: breakChimed, kind: breakKind, left: breakMode === 'run' ? Math.max(0, breakEnds - Date.now()) : 0 }) };
 
+  // Installable offline copy. Only on http or https, so opening the
+  // folder as a file still works (a service worker is not allowed on file://).
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    const go = () => navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+    if (document.readyState === 'complete') go();
+    else window.addEventListener('load', go);
+  }
+
   show(store.get(TABKEY) || 'practice');
 })();
