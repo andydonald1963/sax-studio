@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=21">
-<link rel="stylesheet" href="style.css?v=21">
+<link rel="stylesheet" href="fonts.css?v=22">
+<link rel="stylesheet" href="style.css?v=22">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -23,6 +23,7 @@
       <div class="spl-pick" id="splPick">
         <label class="spl-pick-lab" for="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe.">Scale</label>
         <select id="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe."></select>
+        <p class="spl-mode-hint" id="splModeHint" hidden></p>
       </div>
       <div class="spl-top">
         <button type="button" id="splAdd" class="pill" title="Save the scale, pattern and tempo that are set now as its own scale. It won’t be stacked under the others: you pick it from the Scale menu and practise it on its own">＋ Add current settings</button>
@@ -545,7 +546,7 @@
     <div id="countdown" class="countdown" hidden aria-live="assertive"></div>
         <div id="nextKey" class="next-key" hidden aria-live="polite"></div>
           <div id="loopPrompt" class="loop-prompt" hidden role="status"></div>
-        <div class="stave-title" id="staveTitle" aria-live="polite" title="What the stave shows: the scale, the chord, or the chord now playing in the progression"><span class="st-kicker"></span><span class="st-big"></span><span class="st-sub"></span><button type="button" class="st-help" id="progHelpBtn" hidden title="What's going on: what each chord of this progression does in this key, and which notes are borrowed from outside it">? What's going on</button>
+        <div class="stave-title" id="staveTitle" aria-live="polite" title="What the stave shows: the scale, the chord, or the chord now playing in the progression"><span class="st-kicker"></span><span class="st-big"></span><span class="st-hint" id="ionianHint" hidden><span class="st-hint-text">also called Ionian — the 1st mode</span><button type="button" class="why-btn st-ionian-why" id="ionianWhyBtn" title="What's this? The major scale is also the first of seven modes, called Ionian.">? What's this?</button></span><span class="st-sub"></span><button type="button" class="st-help" id="progHelpBtn" hidden title="What's going on: what each chord of this progression does in this key, and which notes are borrowed from outside it">? What's going on</button>
         <button type="button" class="why-btn st-why" id="scaleWhyBtn" hidden title="What a scale is for, which scale fits which chord, and how to practise.">Why?</button></div>
         <div class="prog-explain" id="progExplain" hidden>
           <p class="pe-hear" id="progHear"></p>
@@ -714,9 +715,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=21"></script>
-<script src="scale-playlist.js?v=21"></script>
-<script src="longtones.js?v=21"></script>
+<script src="app.js?v=22"></script>
+<script src="scale-playlist.js?v=22"></script>
+<script src="longtones.js?v=22"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -799,8 +800,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=21"></script>
-<script src="bridge.js?v=21"></script>
+<script src="help.js?v=22"></script>
+<script src="bridge.js?v=22"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

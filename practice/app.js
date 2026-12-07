@@ -103,7 +103,7 @@
   // parent = [letter steps, semitones] from the root); der + sig: a derived scale (pentatonic / blues) with the
   // major or minor key signature of its own root; open: no key signature.
   const MODE_INFO = {
-    major:    { group: 'Major & modes', label: 'Major (Ionian)', name: 'major', ring: 'major' },
+    major:    { group: 'Major & modes', label: 'Major', name: 'major', ring: 'major' },
     dorian:   { group: 'Major & modes', label: 'Dorian (minor with a raised 6th)', name: 'Dorian', ring: 'minor', iv: [0, 2, 3, 5, 7, 9, 10], parent: [-1, -2] },
     phrygian: { group: 'Major & modes', label: 'Phrygian (minor with a flat 2nd)', name: 'Phrygian', ring: 'minor', iv: [0, 1, 3, 5, 7, 8, 10], parent: [-2, -4] },
     lydian:   { group: 'Major & modes', label: 'Lydian (major with a raised 4th)', name: 'Lydian', ring: 'major', iv: [0, 2, 4, 6, 7, 9, 11], parent: [-3, -5] },
@@ -330,7 +330,7 @@
   // ----- Start on (play the parent scale from a chosen degree) -----
   const DEG_ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
   const MAJOR_MODE_CYCLE = [
-    { id: 'major', short: 'Ionian', label: 'Ionian (major)' },
+    { id: 'major', short: 'Major', label: 'Major' },
     { id: 'dorian', short: 'Dorian', label: 'Dorian' },
     { id: 'phrygian', short: 'Phrygian', label: 'Phrygian' },
     { id: 'lydian', short: 'Lydian', label: 'Lydian' },
@@ -463,7 +463,7 @@
       if (lab && lab.htmlFor === 'startOnPick') lab.hidden = false;
       if (wrap) wrap.hidden = false;
       const html = MAJOR_MODE_CYCLE.map((nm) => {
-        const label = nm.id === 'major' ? 'Ionian (major)' : (nm.short || nm.label);
+        const label = nm.id === 'major' ? 'Major' : (nm.short || nm.label);
         return '<option value="' + nm.id + '">' + label + '</option>';
       }).join('');
       if (sel.innerHTML !== html) sel.innerHTML = html;
@@ -821,6 +821,12 @@
     T.classList.toggle('st-next', !!titleNext && state.mode === 'scales');
     T.classList.toggle('st-long', big.length > 9);
     T.classList.toggle('st-drill', state.mode === 'chords' && !!state.drill);
+    const hint = $('ionianHint');
+    if (hint) {
+      const soNow = (state.mode === 'scales' && state.key && !state.modeEvery) ? startOnInfo() : null;
+      const plainMajor = state.mode === 'scales' && !!state.key && state.key.mode === 'major' && !titleNext && !soNow;
+      if (hint.hidden === plainMajor) hint.hidden = !plainMajor;
+    }
     const hb = $('progHelpBtn'); if (hb) { const v = !(state.mode === 'chords' && state.drill); if (hb.hidden !== v) hb.hidden = v; }
     updateProgExplain();
   }
@@ -1676,8 +1682,41 @@
       peek() { if (!has) { buf = iter(); has = true; } return buf; },
     };
   }
-  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, getSegs = null, random = false, pauseBars = 0, holdLast = false }) {
-    let segI = 0, nextI = null, waitUntil = null, passLeft = 0;
+  // Identify a playlist / thru row by its unique id or row index, not by key value alone.
+  // Modes of a key all share the parent key as `value`, so matching on value would always
+  // land on the first row (Ionian) and then stall, looping the second (Dorian).
+  function segIndex(list, ref) {
+    if (!list || !ref) return -1;
+    if (ref.id) {
+      const i = list.findIndex((s) => s.id === ref.id);
+      if (i >= 0) return i;
+    }
+    if (ref.ki != null) {
+      const i = list.findIndex((s) => s.ki === ref.ki);
+      if (i >= 0) return i;
+    }
+    if (ref.rowKey) {
+      const hits = [];
+      list.forEach((s, i) => { if (s.rowKey === ref.rowKey || s.value === ref.rowKey) hits.push(i); });
+      if (hits.length === 1) return hits[0];
+    }
+    if (ref.value) {
+      const hits = [];
+      list.forEach((s, i) => { if (s.value === ref.value) hits.push(i); });
+      if (hits.length === 1) return hits[0];
+    }
+    return -1;
+  }
+  function sameSeg(a, b) {
+    if (!a || !b) return false;
+    if (a.id || b.id) return !!(a.id && b.id && a.id === b.id);
+    if (a.ki != null || b.ki != null) return a.ki != null && a.ki === b.ki;
+    if (a.rowKey || b.rowKey) return !!(a.rowKey && b.rowKey && a.rowKey === b.rowKey);
+    return !!(a.value && b.value && a.value === b.value);
+  }
+
+  function createRun({ tr, seq, scale, countIn, play, clickFn, draw, getTempo, log, drum, segs = null, getSegs = null, random = false, pauseBars = 0, holdLast = false, startI = 0 }) {
+    let segI = (segs && segs[startI]) ? startI : 0, nextI = null, waitUntil = null, passLeft = 0;
     const live = typeof getSegs === 'function';
     const pull = () => {
       if (!live) return segs;
@@ -1685,8 +1724,8 @@
       segs = list;
       return list;
     };
-    if (segs && segs[0]) seq = segs[0].seq;
-    if (segs && segs[0] && segs[0].reps) passLeft = Math.max(1, segs[0].reps) - 1;
+    if (segs && segs[segI]) seq = segs[segI].seq;
+    if (segs && segs[segI] && segs[segI].reps) passLeft = Math.max(1, segs[segI].reps) - 1;
     let next = peekable(makeIterator(seq, !!segs));
     let lastMidi = seq && seq.length ? seq[seq.length - 1] : null;
     const holdingNow = () => {
@@ -1699,22 +1738,21 @@
       return true;
     };
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
-    let rootPc = scale ? rootPcOf(segs && segs[0] ? segs[0].key : state.key) : null;
+    let rootPc = scale ? rootPcOf(segs && segs[segI] ? segs[segI].key : state.key) : null;
     const curRef = () => (segs && segs[segI]) ? segs[segI] : null;
     const nextAfter = (list, wrap) => {
       if (!list || !list.length) return null;
       const cur = curRef();
-      const curId = cur && cur.id, curVal = cur && cur.value;
-      const idx = list.findIndex((s) => (curId && s.id === curId) || (curVal && s.value === curVal));
+      const idx = segIndex(list, cur);
       if (idx >= 0) {
         if (idx < list.length - 1) return idx + 1;
         return wrap ? 0 : null;
       }
-      // Current key was unticked: next ticked after it in list order (playlist hook), else first if wrapping.
-      if (window.__spl && window.__spl.nextTickedAfter && (curVal || curId)) {
-        const n = window.__spl.nextTickedAfter(curVal, curId);
+      // Current row was unticked: next ticked after it in list order (playlist hook), else first if wrapping.
+      if (window.__spl && window.__spl.nextTickedAfter && cur && (cur.id || cur.rowKey || cur.value || cur.ki != null)) {
+        const n = window.__spl.nextTickedAfter(cur.rowKey || cur.value, cur.id, cur.ki);
         if (n && n.k) {
-          const ni = list.findIndex((s) => s.id === n.k.id || s.value === n.k.key);
+          const ni = segIndex(list, { id: n.k.id, ki: n.ki, rowKey: n.k.key, value: n.k.key });
           if (ni >= 0) return ni;
         }
       }
@@ -1732,10 +1770,9 @@
       const list = pull();
       if (!list || !list.length) return null;
       if (passLeft > 0) {
-        const cur = curRef();
-        const idx = list.findIndex((s) => cur && ((cur.id && s.id === cur.id) || s.value === cur.value));
-        if (idx >= 0) return idx;                       // same key, next repeat
-        // this key was unticked mid-repeats: move on
+        const idx = segIndex(list, curRef());
+        if (idx >= 0) return idx;                       // same row, next repeat
+        // this row was unticked mid-repeats: move on
         passLeft = 0;
       }
       const wrap = state.loopMode !== 'off';
@@ -1752,8 +1789,9 @@
       nextI = peekNext();
       if (nextI === null || nextI === undefined) { done = true; nextI = null; waitUntil = null; return false; }
       const nxt = segs[nextI];
-      const sameKey = staying || (curRef() && nxt && ((curRef().id && nxt.id === curRef().id) || nxt.value === curRef().value));
-      // Continuous, or another pass of the same key: go straight on, no pause and no wait for a barline.
+      const sameKey = staying || sameSeg(curRef(), nxt);
+      // Continuous, or another pass of the same row: go straight on, no pause and no wait for a barline.
+      // Different modes of the same parent key are different rows, so Repeat Off / Whole use the pause setting.
       const seamless = state.loopMode === 'cont' || sameKey;
       if (staying) passLeft -= 1;
       else passLeft = nxt && nxt.reps ? Math.max(1, nxt.reps) - 1 : 0;
@@ -1766,7 +1804,7 @@
       return false;
     };
     const advance = (time) => {
-      const same = segs && nextI != null && segs[nextI] && curRef() && (segs[nextI].id === curRef().id);
+      const same = sameSeg(curRef(), segs && nextI != null ? segs[nextI] : null);
       segI = nextI; nextI = null; waitUntil = null;
       if (!segs || !segs[segI]) { done = true; return; }
       seq = segs[segI].seq; next = peekable(makeIterator(seq, true));
@@ -1886,14 +1924,22 @@
     const getSegs = (listRun && window.__spl.playSegs) ? (() => window.__spl.playSegs() || []) : null;
     if (segs && !listRun && state.thruRandom) shuffleInPlace(segs);
     thruHome = (segs && !listRun) ? home : null;
-    if (segs && segs[0] && home && segs[0].value !== home.value) showPlayKey(segs[0], true);
-    else if (segs && segs[0] && listRun && window.__spl.onPlayKey) window.__spl.onPlayKey(segs[0]);
+    let startI = 0;
+    if (listRun && segs && segs.length && window.__spl && window.__spl.state) {
+      const stt = window.__spl.state();
+      const byId = (stt && (stt.curId || stt.curKi != null || stt.curValue)) ? segIndex(segs, { id: stt.curId, ki: stt.curKi, rowKey: stt.curValue }) : -1;
+      if (byId >= 0) startI = byId;
+      else if (stt && stt.qi >= 0 && segs[stt.qi]) startI = stt.qi;
+    }
+    const startSg = segs && segs[startI] ? segs[startI] : (segs && segs[0]);
+    if (startSg && home && startSg.value !== home.value) showPlayKey(startSg, true);
+    else if (startSg && listRun && window.__spl.onPlayKey) window.__spl.onPlayKey(startSg);
     transport.stop(); transport.cancel(); transport.position = 0;
     transport.bpm.value = state.tempo;
     state.finishing = false;
     const pauseBars = segs ? (state.loopMode === 'cont' ? 0 : state.thruPause) : 0;
     loop = createRun({
-      tr: transport, seq, scale: !!state.key, segs, getSegs, random: !listRun && state.thruRandom, pauseBars, holdLast: state.thruHoldLast !== false, countIn: state.countIn, draw: true, getTempo: () => state.tempo,
+      tr: transport, seq, scale: !!state.key, segs, getSegs, startI, random: !listRun && state.thruRandom, pauseBars, holdLast: state.thruHoldLast !== false, countIn: state.countIn, draw: true, getTempo: () => state.tempo,
       play: (midi, d, t, v) => sampler && sampler.triggerAttackRelease(toneNote(midi), d, t - prerollFor(midi).pre, v),
       clickFn: (t, accent) => clickOn(click, t, accent),
       drum: (time, e, spb) => drumBeat(time, e, spb, liveEmit),
@@ -2094,7 +2140,7 @@
   }
 
   // ---------- offline timing test (renders the real engine faster than real time) ----------
-  async function timingTest({ legacy = false, tempo, tempo2 = null, changeBeat = null, seconds = 8, countIn = 4, metro = true, alternate = true, thru = 0, random = false, pause = 0, segs: segsIn = undefined }) {
+  async function timingTest({ legacy = false, tempo, tempo2 = null, changeBeat = null, seconds = 8, countIn = 4, metro = true, alternate = true, thru = 0, random = false, pause = 0, segs: segsIn = undefined, getSegs: getSegsIn = null }) {
     await loadTone(state.tone);
     const seq = state.key ? scaleSequence().all : chromaticSequence();
     const thruWas = state.thruKeys; if (thru) state.thruKeys = thru;
@@ -2126,7 +2172,7 @@
         const c = makeClick(); c.connect(merger, 0, 0);
         clickFn = (t, accent) => clickOn(c, t, accent);
       }
-      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, random, pauseBars: segs ? pause : 0, holdLast: state.thruHoldLast !== false }).start(0);
+      createRun({ tr, seq, scale: !!state.key, countIn, play, clickFn, draw: false, getTempo, log: which === 'sax' ? log : null, segs: segs ? segs.slice() : null, getSegs: getSegsIn || null, random, pauseBars: segs ? pause : 0, holdLast: state.thruHoldLast !== false }).start(0);
       tr.start(0.05);
     }, seconds, CH);
     const sax = (await render('sax')).get();
@@ -2517,17 +2563,15 @@
     // the Scale list: every scale type in one place, grouped
     if (ss) {
       add(ss, '', 'Single note (no scale)');
-      const groups = {};
-      Object.entries(MODE_INFO).forEach(([mode, M]) => {
-        if (!groups[M.group]) { groups[M.group] = document.createElement('optgroup'); groups[M.group].label = M.group; ss.appendChild(groups[M.group]); }
-        add(groups[M.group], mode, M.label);
-      });
-      if (groups['Major & modes']) {
-        const o = add(groups['Major & modes'], 'modesof', 'Modes of a key');
-        o.title = 'Put the seven modes of one parent key in the playlist: C Ionian, D Dorian, E Phrygian, F Lydian, G Mixolydian, A Aeolian, B Locrian, each tickable.';
-        const o2 = add(groups['Major & modes'], 'modevery', 'Mode on every root');
-        o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
-      }
+      const scales = document.createElement('optgroup'); scales.label = 'Scales';
+      ss.appendChild(scales);
+      Object.entries(MODE_INFO).forEach(([mode, M]) => { add(scales, mode, M.label); });
+      const modes = document.createElement('optgroup'); modes.label = 'Modes';
+      ss.appendChild(modes);
+      const o = add(modes, 'modesof', 'Modes of a key');
+      o.title = 'Put the seven modes of one parent key in the playlist: C major, D Dorian, E Phrygian, F Lydian, G Mixolydian, A Aeolian, B Locrian, each tickable.';
+      const o2 = add(modes, 'modevery', 'Mode on every root');
+      o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
     }
   })();
   // The Key list shows only the roots of the chosen scale type. Written only when something changes, so an
@@ -2801,7 +2845,7 @@
     thirteen: { label: 'Dominant 13th (9, 13)', sym: '13', tones: [T(0,0), T(4,2), T(7,4), T(10,6), T(14,1), T(21,5)] },
   };
   // suggested scale for each quality (shown under the bar)
-  const CHORD_SCALE = { maj: 'major (Ionian)', maj7: 'Ionian', six: 'Ionian', maj9: 'Ionian / Lydian', min: 'Dorian', m7: 'Dorian', m9: 'Dorian',
+  const CHORD_SCALE = { maj: 'major', maj7: 'major', six: 'major', maj9: 'major / Lydian', min: 'Dorian', m7: 'Dorian', m9: 'Dorian',
     m6: 'melodic minor', mMaj7: 'melodic minor', dom7: 'Mixolydian', nine: 'Mixolydian', thirteen: 'Mixolydian', d7b9: 'half-whole dim.',
     d7s9: 'altered', m7b5: 'Locrian ♮2', dim7: 'whole-half dim.', dim: 'whole-half dim.', aug: 'whole tone', sus4: 'Mixolydian (sus)' };
   // Progressions: chords as [semitones from tonic, letter steps, quality, beats]; '|' bars are 4 beats
@@ -3342,6 +3386,11 @@
       + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Treating the wheel as only a key-signature chart (“how many sharps does E have?”) and never noticing that the next chord in a tune is usually a step next door on the same circle.</p></div>'
       + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
+  function ionianHelpHTML() {
+    return '<h2 id="phTitle">The major scale and Ionian</h2>'
+      + '<p class="ch-lead">The major scale is also the first of seven modes, called Ionian. Start the same notes on the 2nd note and you get Dorian, and so on — try the Mode menu.</p>'
+      + '<p class="ch-foot">Press Esc or click outside to close.</p>';
+  }
   function openTips(which) {
     const dlg = $('progHelp'); if (!dlg) return;
     const body = dlg.querySelector('.ph-body');
@@ -3350,6 +3399,7 @@
       : which === 'wheel' ? wheelHelpHTML()
       : which === 'inv' ? invHelpHTML()
       : which === 'prog' ? progFormHTML()
+      : which === 'ionian' ? ionianHelpHTML()
       : progHelpHTML();
     if (body) body.innerHTML = html;
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
@@ -5590,6 +5640,7 @@
     if (why) why.addEventListener('click', (e) => { e.stopPropagation(); openHelp(); });
     const bindWhy = (id, which) => { const b = $(id); if (b && !b.dataset.bound) { b.dataset.bound = '1'; b.addEventListener('click', (e) => { e.stopPropagation(); openTips(which); }); } };
     bindWhy('scaleWhyBtn', 'scales');
+    bindWhy('ionianWhyBtn', 'ionian');
     bindWhy('ltWhyBtn', 'longtones');
     bindWhy('wheelWhyBtn', 'wheel');
     dlg.querySelector('.ch-close').addEventListener('click', () => dlg.close());
@@ -5601,7 +5652,7 @@
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
-    scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
+    scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

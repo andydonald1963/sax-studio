@@ -2353,6 +2353,9 @@ body.sleeve-a3 .lp-sleeve.cover59 .stave-title {
 .cover59 .stave-title.st-long .st-big { white-space: normal; }
 .cover59 .stave-title.st-long .st-big { font-size: 1.6rem; }
 .cover59 .stave-title .st-sub { font: 400 .66rem/1.2 'News Cycle', var(--narrow); color: #1F7F86; }
+.cover59 .stave-title .st-hint { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .3rem; font: 400 .58rem/1.2 'News Cycle', var(--narrow); color: #8a8478; }
+.cover59 .stave-title .st-hint[hidden] { display: none !important; }
+.cover59 .stave-title .why-btn.st-ionian-why { padding: .1rem .38rem; font-size: .5rem; margin: 0; letter-spacing: .06em; }
 .cover59 .stave-title.st-next { border-left-color: #C8352A; }
 .cover59 .stave-title.st-next .st-kicker { color: #C8352A; }
 body.sleeve-a3 .lp-sleeve.cover59 .stave-title[hidden] { display: none; }
@@ -2605,6 +2608,8 @@ body.sleeve-a3.chord-win .lp-sleeve.cover59 .c-stave #stave{
   .cover59 .stave-title .st-big { font-size: 3.3rem; }
   .cover59 .stave-title.st-long .st-big { font-size: 2.6rem; }
   .cover59 .stave-title .st-sub { font-size: .78rem; }
+.cover59 .stave-title .st-hint { font-size: .66rem; }
+.cover59 .stave-title .why-btn.st-ionian-why { font-size: .56rem; }
   .cover59 .stave-title .st-kicker { font-size: .64rem; }
 }
 /* ===== v12: tuner ribbon under the photo band, and the chord-tone drill controls ===== */
@@ -2872,9 +2877,11 @@ dialog.help-sheet{max-width:min(44rem,94vw)}
 .select-col .spl-r2 select[data-a="reps"]{flex:0 0 2.5em}
 
 /* ---------- Scale play list: per-key groups ---------- */
-.spl-pick{display:flex;align-items:center;gap:.45rem;margin:0 0 .35rem;min-width:0}
+.spl-pick{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .45rem;margin:0 0 .25rem;min-width:0}
 .spl-pick-lab{flex:0 0 auto;font:700 .7rem/1 var(--narrow);letter-spacing:.12em;text-transform:uppercase;color:#6FC9D2}
 .spl-pick select{flex:1 1 auto;min-width:0;max-width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--ink);font:700 .8rem/1.2 var(--narrow);padding:.35rem .4rem;height:2rem}
+.spl-mode-hint{flex:1 1 100%;margin:0;font:400 .58rem/1.25 'News Cycle', var(--narrow), sans-serif;color:#8a8478}
+.spl-mode-hint[hidden]{display:none!important}
 .spl-panel .spl-top{opacity:.95}
 .spl-add-row{display:flex;flex-direction:column;gap:.35rem;margin-top:.35rem}
 .spl-add-row .pill,.spl-add-row select{width:100%}

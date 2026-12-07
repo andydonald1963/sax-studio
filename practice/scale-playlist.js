@@ -7,7 +7,7 @@
   const $ = (id) => document.getElementById(id), S = window.__sax, st = S.state;
   const KEY = 'saxStudio.scalePlaylist';
   let items = [], loopList = false, cursor = 0, activeId = null;
-  const P = { on: false, listRun: false, qi: 0, rep: 0, switching: false, saved: null, id: null, curValue: null, curId: null };
+  const P = { on: false, listRun: false, qi: 0, rep: 0, switching: false, saved: null, id: null, curValue: null, curId: null, curKi: null };
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const uid = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
   const DIR = {
@@ -33,7 +33,7 @@
   const tonicOf = (v) => { try { return (S.tonicLabel || S.tonicName)(parseKey(v)); } catch (e) { const o = keyOpt(v); return o ? o.textContent.split(' · ')[0].split(' ')[0] : v; } };
   const modeNameOf = (v) => {
     const k = parseKey(v), M = S.MODE_INFO && S.MODE_INFO[k.mode];
-    if (k.mode === 'major') return 'Ionian';
+    if (k.mode === 'major') return 'major';
     if (k.mode === 'mixo') return 'Mixolydian';
     return (M && M.name) ? M.name.replace(/^./, (c) => c.toUpperCase()) : k.mode;
   };
@@ -50,7 +50,11 @@
   };
   const keyRowBadge = (g, k) => {
     if (g && g.modeEvery) return '';
-    if (g && g.modesOf) return tonicOf(k.key) + ' ' + modeNameOf(k.key);
+    if (g && g.modesOf) {
+      // Row 1 is the parent major itself: just "C major", never "C Ionian".
+      if (String(k.key).split(':')[0] === 'major') return '';
+      return tonicOf(k.key) + ' ' + modeNameOf(k.key);
+    }
     if (!(st.startDeg >= 2) || !S.startOnInfoFor) return '';
     const info = S.startOnInfoFor(parseKey(k.key), st.startDeg);
     return info ? info.badge : '';
@@ -171,7 +175,7 @@
   const formTag = (g) => g.mode === 'dim' ? (g.form === 'wh' ? ' (whole-half)' : ' (half-whole)') : g.mode === 'minor' && g.form !== 'natural' ? ` (${g.form})` : '';
   const scaleName = (g) => { const M = S.MODE_INFO[g.mode]; return ((M && M.label) || g.mode).replace(/\s*\(.*\)/, '') + formTag(g); };
   const modeEveryTitle = (mode) => {
-    if (mode === 'major') return 'Ionian';
+    if (mode === 'major') return 'Major';
     if (mode === 'mixo') return 'Mixolydian';
     const M = S.MODE_INFO && S.MODE_INFO[mode];
     return (M && M.name) ? (M.name[0].toUpperCase() + M.name.slice(1)) : 'Mode';
@@ -542,11 +546,27 @@
     if (!g || g.on === false) return 0;
     return g.kind === 'longtones' ? tickedNotes(g).length : tickedKeys(g).length;
   }
+  // Find a playlist row by unique id or stored row index. Do not match on key/value
+  // alone when more than one row could share a parent key (Modes of a key).
+  function findKeyIndex(g, id, value, ki) {
+    if (!g || !g.keys) return -1;
+    if (id) {
+      const i = g.keys.findIndex((k) => k.id === id);
+      if (i >= 0) return i;
+    }
+    if (ki != null && ki >= 0 && g.keys[ki]) return ki;
+    if (value) {
+      const hits = [];
+      g.keys.forEach((k, i) => { if (k.key === value) hits.push(i); });
+      if (hits.length === 1) return hits[0];
+    }
+    return -1;
+  }
   function currentRow() {
     const gi = activeIndex(), g = items[gi];
     if (!g || g.kind === 'longtones' || !(P.on || P.listRun)) return null;
-    if (P.curId || P.curValue) {
-      const ki = g.keys.findIndex((k) => (P.curId && k.id === P.curId) || k.key === P.curValue);
+    if (P.curId || P.curValue || P.curKi != null) {
+      const ki = findKeyIndex(g, P.curId, P.curValue, P.curKi);
       if (ki >= 0) return { type: 'key', gi, ki, g, k: g.keys[ki] };
     }
     return queue()[P.qi] || null;
@@ -554,11 +574,11 @@
   function playingAt() { return currentRow(); }
   // Next ticked key after the one just played (or now playing), walking the full list in its stored order.
   // Continuous / Whole wrap around; Repeat Off stops at the end. All-unticked returns null.
-  function nextTickedAfter(value, id) {
+  function nextTickedAfter(value, id, ki) {
     const gi = activeIndex(), g = items[gi];
     if (!g || g.kind === 'longtones' || !g.keys || !g.keys.length) return null;
     const wrap = st.loopMode !== 'off';
-    let i = g.keys.findIndex((k) => (id && k.id === id) || (value && k.key === value));
+    let i = findKeyIndex(g, id, value, ki);
     if (i < 0) i = -1;
     const n = g.keys.length;
     for (let step = 1; step <= n; step++) {
@@ -572,7 +592,7 @@
   function nextUp() {
     if (!(P.on || P.listRun)) return null;
     const cur = currentRow();
-    return nextTickedAfter(cur ? cur.k.key : P.curValue, cur ? cur.k.id : P.curId);
+    return nextTickedAfter(cur ? cur.k.key : P.curValue, cur ? cur.k.id : P.curId, cur ? cur.ki : P.curKi);
   }
   let segsCache = null;
   function invalidatePlaySegs() { segsCache = null; }
@@ -620,6 +640,7 @@
       const label = keyRowName(g, k);
       out.push({
         key, value, seq, label, id: k.id, ki, reps,
+        rowKey: k.key,
         apply: () => applyKeyItem(g, k),
       });
     });
@@ -632,11 +653,22 @@
   }
   function onPlayKey(sg) {
     if (!sg) return;
-    P.curValue = sg.value;
-    P.curId = sg.id;
+    P.curId = sg.id || null;
+    P.curKi = sg.ki != null ? sg.ki : null;
     const q = queue();
-    const i = q.findIndex((x) => x.k && (x.k.id === sg.id || x.k.key === sg.value));
-    if (i >= 0) P.qi = i;
+    const i = q.findIndex((x) => x.k && (
+      (sg.id && x.k.id === sg.id) ||
+      (sg.ki != null && x.ki === sg.ki) ||
+      (sg.rowKey && x.k.key === sg.rowKey)
+    ));
+    if (i >= 0) {
+      P.qi = i;
+      P.curValue = q[i].k.key;
+      P.curKi = q[i].ki;
+      P.curId = q[i].k.id;
+    } else {
+      P.curValue = sg.rowKey || null;
+    }
     status();
     render();
   }
@@ -661,27 +693,41 @@
     const M = (S.MODE_INFO || {})[mode];
     return (M && M.label) ? M.label.replace(/\s*\(.*\)/, '') : mode;
   }
+  const MODE_EXPLAIN = 'A mode is the major scale started on a different note. Same notes, new home note — so each one sounds different and has its own name. C major started on D = D Dorian.';
+  const MODE_EVERY_EXPLAIN = ' Here each mode starts on the same root, so you hear what changes (shown in amber).';
+  function syncModeHint() {
+    const el = $('splModeHint'); if (!el) return;
+    const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
+    const modeEvery = !!(st.modeEvery || (g && g.modeEvery));
+    const modesOf = !!(st.modesOfKey || (g && g.modesOf));
+    if (modesOf || modeEvery) {
+      el.textContent = MODE_EXPLAIN + (modeEvery ? MODE_EVERY_EXPLAIN : '');
+      el.hidden = false;
+    } else {
+      el.textContent = '';
+      el.hidden = true;
+    }
+  }
   function fillType() {
     const sel = $('splType'); if (!sel) return;
     const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
     const mode = (st.modeEvery || (g && g.modeEvery)) ? 'modevery' : ((st.modesOfKey || (g && g.modesOf)) ? 'modesof' : ((g && g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode) || (st.key && st.key.mode) || ''));
     const info = S.MODE_INFO || {};
     sel.innerHTML = '';
-    const groups = {};
+    const scales = document.createElement('optgroup'); scales.label = 'Scales';
+    sel.appendChild(scales);
     Object.entries(info).forEach(([m, M]) => {
-      const gl = M.group || 'Scale';
-      if (!groups[gl]) { groups[gl] = document.createElement('optgroup'); groups[gl].label = gl; sel.appendChild(groups[gl]); }
       const o = document.createElement('option'); o.value = 'type:' + m; o.textContent = M.label || typeShort(m);
-      groups[gl].appendChild(o);
+      scales.appendChild(o);
     });
-    if (groups['Major & modes']) {
-      const o = document.createElement('option'); o.value = 'type:modesof'; o.textContent = 'Modes of a key';
-      o.title = 'The seven modes of one parent key, as a playlist.';
-      groups['Major & modes'].appendChild(o);
-      const o2 = document.createElement('option'); o2.value = 'type:modevery'; o2.textContent = 'Mode on every root';
-      o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
-      groups['Major & modes'].appendChild(o2);
-    }
+    const modes = document.createElement('optgroup'); modes.label = 'Modes';
+    sel.appendChild(modes);
+    const o = document.createElement('option'); o.value = 'type:modesof'; o.textContent = 'Modes of a key';
+    o.title = 'The seven modes of one parent key, as a playlist.';
+    modes.appendChild(o);
+    const o2 = document.createElement('option'); o2.value = 'type:modevery'; o2.textContent = 'Mode on every root';
+    o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
+    modes.appendChild(o2);
     const longs = items.filter((x) => x.kind === 'longtones');
     if (longs.length) {
       const lg = document.createElement('optgroup'); lg.label = 'Long tones';
@@ -694,6 +740,7 @@
     if (g && g.kind === 'longtones') sel.value = 'g:' + g.id;
     else if (mode) sel.value = 'type:' + mode;
     if (mode && sel.value !== 'type:' + mode && !(g && g.kind === 'longtones')) sel.value = 'type:' + mode;
+    syncModeHint();
   }
   function nKeysFor(mode) {
     if (mode === 'dim') return 3;
@@ -1086,6 +1133,7 @@
     P.on = true; P.listRun = true; P.rep = 0;
     P.curValue = it0 && it0.k ? it0.k.key : null;
     P.curId = it0 && it0.k ? it0.k.id : null;
+    P.curKi = it0 && it0.ki != null ? it0.ki : null;
     invalidatePlaySegs();
     $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
     if (S.setPlayLabel) S.setPlayLabel();
@@ -1102,7 +1150,7 @@
   }
   function stopList(msg) {
     if (!P.on && !P.listRun) return;
-    P.on = false; P.listRun = false; P.curValue = null; P.curId = null; invalidatePlaySegs();
+    P.on = false; P.listRun = false; P.curValue = null; P.curId = null; P.curKi = null; invalidatePlaySegs();
     P.switching = true;
     if (window.__lt && window.__lt.running && window.__lt.running()) window.__lt.stop('stopped');
     if (S.isPlaying()) S.stopPlayback();
@@ -1156,8 +1204,15 @@
   });
   function status() {
     if (!P.on) return;
-    const t = queue(), it = t[P.qi]; if (!it) return;
-    const name = it.type === 'lt' ? noteName(it.n.midi) : tonicOf(it.k.key);
+    const t = queue();
+    const now = currentRow();
+    const it = (now && now.type === 'key' && t.find((x) => x.k && x.k.id === now.k.id)) || t[P.qi];
+    if (!it) return;
+    if (now && now.type === 'key') {
+      const qi = t.findIndex((x) => x.k && x.k.id === now.k.id);
+      if (qi >= 0) P.qi = qi;
+    }
+    const name = it.type === 'lt' ? noteName(it.n.midi) : (it.g && it.g.modesOf ? (tonicOf(it.k.key) + ' ' + modeNameOf(it.k.key)) : tonicOf(it.k.key));
     const gname = it.type === 'lt' ? 'Long tones' : tonicOf(it.g.start || (it.g.keys[0] && it.g.keys[0].key)) + ' ' + scaleName(it.g);
     const reps = keyReps(it);
     $('splNow').textContent = `Playing ${P.qi + 1} of ${t.length} · ${name}${it.type === 'key' && reps > 1 ? ` · time ${P.rep + 1} of ${reps}` : ''} · ${groupTitle(it.g)}`;
@@ -1254,16 +1309,20 @@
   window.__spl = {
     items: () => items, add: (x) => add(x, true), clear: () => { stopList(); items = []; save(); render(); },
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
-    state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
+    state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, curId: P.curId, curKi: P.curKi, curValue: P.curValue, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
-    playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, invalidatePlaySegs, queueChanged, resetGroup, applyStandardOrder, listOrder: () => {
+    playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, currentRow, findKeyIndex, invalidatePlaySegs, queueChanged, resetGroup, applyStandardOrder, listOrder: () => {
       const g = items[activeIndex()];
       return g && g.keys ? g.keys.map((k) => k.key) : [];
     }, tickKey: (value, on) => {
       const g = items[activeIndex()]; if (!g || !g.keys) return false;
-      const k = g.keys.find((x) => x.key === value); if (!k) return false;
-      k.on = !!on; save(); queueChanged(); return true;
+      const hits = g.keys.filter((x) => x.key === value);
+      if (hits.length !== 1) return false;
+      hits[0].on = !!on; save(); queueChanged(); return true;
+    }, tickRow: (ki, on) => {
+      const g = items[activeIndex()]; if (!g || !g.keys || !g.keys[ki]) return false;
+      g.keys[ki].on = !!on; save(); queueChanged(); return true;
     },
   };
 })();
