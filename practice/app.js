@@ -1126,16 +1126,23 @@
 
   // Build the tickables for one system: 4/4 bars, rhythm cells beamed per beat, triplet brackets,
   // accents, and accidentals by the usual rule (shown when they differ from the key signature or earlier in the bar).
+  // boxOf(ev), if given, treats each pattern box like a new bar: accidentals are restated, and a
+  // natural is shown when it cancels an accidental from an earlier box in the same bar.
   const drawStats = { tuplets: 0, accents: 0, graces: 0 };   // for the tests
-  function buildVoiceNotes(chunk, clefOf, sigAccs, concert, onlyClef, R) {
+  function buildVoiceNotes(chunk, clefOf, sigAccs, concert, onlyClef, R, boxOf) {
     const tickables = [], refs = [], beams = [], tuplets = [], arts = [];
     const groups = new Map();            // beat -> { all: [], notes: [], ghosts: 0, rests: 0 }
-    let inBar = {}, lastBar = null;
+    let inBar = {}, barAltered = {}, lastBar = null, boxId = null;
     const dotted = (n, vf) => { if (vf.includes('d')) VF.Dot.buildAndAttach([n], { all: true }); return n; };
     chunk.forEach((ev) => {
       const bar = Math.floor(ev.beat / 4);
-      if (lastBar !== null && bar !== lastBar) { tickables.push(new VF.BarNote()); inBar = {}; }
+      if (lastBar !== null && bar !== lastBar) { tickables.push(new VF.BarNote()); inBar = {}; barAltered = {}; boxId = null; }
       lastBar = bar;
+      if (boxOf) {
+        const b = boxOf(ev);
+        if (boxId !== null && b !== boxId) inBar = {};
+        boxId = b;
+      }
       const gk = ev.hold ? ('hold:' + ev.start) : (ev.group ?? ev.beat);
       const g = groups.get(gk) || { all: [], notes: [], ghosts: 0, rests: 0, runs: [[]], hold: !!ev.hold };
       groups.set(gk, g);
@@ -1152,8 +1159,12 @@
             : concert ? concertSpell(ev.midi, ev.hint) : writtenSpell(ev.midi, ev.hint);
           const id = `${sp.letter}/${spellOct(sp)}`;
           const current = id in inBar ? inBar[id] : sigAccs[sp.letter];
-          const show = sp.acc !== current ? sp.acc : null;
+          let show = sp.acc !== current ? sp.acc : null;
+          // First note of this box: if an earlier box in the same bar left this pitch altered,
+          // show a cancelling natural (or restated accidental) even when it matches the key signature.
+          if (show === null && boxOf && !(id in inBar) && (id in barAltered) && barAltered[id] !== sp.acc) show = sp.acc;
           inBar[id] = sp.acc;
+          barAltered[id] = sp.acc;
           t = dotted(makeNote(sp, clef, ev.vf, show), ev.vf);
           if (ev.accent) { const a = new VF.Articulation('a>'); t.addModifier(a, 0); arts.push([t, a]); }
           if (ev.grace !== null && ev.grace !== undefined) {
@@ -1161,8 +1172,11 @@
             const gid = `${gs.letter}/${spellOct(gs)}`;
             const gcur = gid in inBar ? inBar[gid] : sigAccs[gs.letter];
             const gn = new VF.GraceNote({ keys: [`${LETTERS[gs.letter].toLowerCase()}/${spellOct(gs)}`], duration: '8', slash: true, clef });
-            if (gs.acc !== gcur) gn.addModifier(new VF.Accidental(ACC_VF[gs.acc]), 0);
+            let gshow = gs.acc !== gcur;
+            if (!gshow && boxOf && !(gid in inBar) && (gid in barAltered) && barAltered[gid] !== gs.acc) gshow = true;
+            if (gshow) gn.addModifier(new VF.Accidental(ACC_VF[gs.acc]), 0);
             inBar[gid] = gs.acc;
+            barAltered[gid] = gs.acc;
             t.addModifier(new VF.GraceNoteGroup([gn], true), 0);
             drawStats.graces++;
           }
@@ -2929,7 +2943,7 @@
     waltz: (bpb) => (bpb === 3 ? [[1, 0.8], [2, 0.8]] : [[0, 1], [2, 1]]),
   };
   Object.assign(state, {
-    mode: 'scales', chordRoot: 0, chordQual: 'maj7', chordInv: 0, chordArp: true, chordLoop: true, chordPlay: 'inversions', chordUpDown: true,
+    mode: 'scales', chordRoot: 0, chordQual: 'maj7', chordInv: 0, chordArp: true, chordLoop: true, chordPlay: 'inversions', chordUpDown: true, chordBoxAcc: true,
     prog: 'iiVI', progKey: 0, comp: 'auto', progSax: 'guide', showScales: true, pianoOn: true, progLoop: true, progFrom: 0, progTo: null,
     customProg: 'Dm7 G7 | Cmaj7 | Am7 D7 | Dm7 G7', customAs: 'concert', customChords: null,
     drumsOn: false, drumVol: -6,
@@ -3941,6 +3955,16 @@
     });
     return { bars, events, bpb: 4, len: t, key: null, cardPlay: true };
   }
+  function patternBoxOf(bar) {
+    // When the option is on, each chord pattern box restates its accidentals. Off, or on
+    // Scales / Progressions (no groups), the usual “lasts to the end of the bar” rule applies.
+    if (!state.chordBoxAcc || !bar || !bar.groups || !bar.groups.length) return null;
+    return (ev) => {
+      const t = ev.beat;
+      const g = bar.groups.find((x) => t >= x.at - 1e-9 && t < x.at + x.beats - 1e-9);
+      return g ? g.gi : 'out';
+    };
+  }
   function drawCardScore(el, item) {
     if (!el || !item) return;
     el.innerHTML = '';
@@ -3972,7 +3996,7 @@
       const top = titleH + 1, bottom = H - 2;
       localBoxes[k] = { x: x + (k === 0 ? extra - 8 : 0), y: top, w: w - (k === 0 ? extra - 8 : 0), h: bottom - top };
       const fw = st.getNoteEndX() - st.getNoteStartX() - 10;
-      const v = buildVoiceNotes(bar.line, () => 'treble', sigAccs, concert, null, {});
+      const v = buildVoiceNotes(bar.line, () => 'treble', sigAccs, concert, null, {}, patternBoxOf(bar));
       const tick = v.tickables;
       v.refs.forEach((r) => staveNoteEls.push({ el: null, lazy: r.note, seqIndex: r.seqIndex, rep: r.rep, midi: r.midi, line: 0, cardI: item.i }));
       const voice = new VF.Voice({ num_beats: bpb, beat_value: 4 }).setMode(VF.Voice.Mode.SOFT).addTickables(tick);
@@ -4796,7 +4820,7 @@
             tick = Array.from({ length: sc.bpb }, () => new VF.StaveNote({ clef, keys: [clef === 'bass' ? 'd/3' : 'b/4'], duration: 'q', type: 's' }));
             if (concert && si === 1) tick = [new VF.StaveNote({ clef, keys: ['d/3'], duration: bpbDur + 'r' })];
           } else {
-            const v = buildVoiceNotes(bar.line, concert ? clefOf : () => 'treble', sigAccs, concert, concert ? clef : null, {});
+            const v = buildVoiceNotes(bar.line, concert ? clefOf : () => 'treble', sigAccs, concert, concert ? clef : null, {}, patternBoxOf(bar));
             tick = v.tickables; allBeams.push(...v.beams); allTuplets.push(...v.tuplets);
             // (the notes aren't drawn yet here, so their SVG elements are picked up after drawing, like the block chords:
             // before, collect() stored no element and chord-drill notes never lit up as they played)
@@ -5289,6 +5313,24 @@
   $('chordArp').addEventListener('change', (e) => { state.chordArp = e.target.checked; harmonyChanged(); });
   $('chordLoop').addEventListener('change', (e) => { state.chordLoop = e.target.checked; });
   if ($('chordUpDown')) $('chordUpDown').addEventListener('change', (e) => { state.chordUpDown = e.target.checked; harmonyChanged(); });
+  try {
+    const v = localStorage.getItem('saxStudio.chordBoxAcc');
+    if (v === '0') state.chordBoxAcc = false;
+    else if (v === '1') state.chordBoxAcc = true;
+  } catch (e) { /* storage blocked */ }
+  function persistChordBoxAcc() {
+    try { localStorage.setItem('saxStudio.chordBoxAcc', state.chordBoxAcc ? '1' : '0'); } catch (err) { /* storage blocked */ }
+  }
+  function setChordBoxAcc(on) {
+    state.chordBoxAcc = !!on;
+    persistChordBoxAcc();
+    if ($('chordBoxAcc') && $('chordBoxAcc').checked !== state.chordBoxAcc) $('chordBoxAcc').checked = state.chordBoxAcc;
+    if (state.mode === 'chords' && !state.drill) { renderChordBoard(); drawChordMain(); }
+  }
+  if ($('chordBoxAcc')) {
+    $('chordBoxAcc').checked = !!state.chordBoxAcc;
+    $('chordBoxAcc').addEventListener('change', (e) => setChordBoxAcc(e.target.checked));
+  }
   function syncChordPlayUi() {
     const show = state.mode === 'chords' && !state.drill;
     if (show && state.chordPlay === 'one') state.chordPlay = 'inversions';
@@ -5301,6 +5343,8 @@
     if ($('playInvBtn')) $('playInvBtn').classList.toggle('on', show && state.chordPlay !== 'matrix');
     if ($('playMtxBtn')) $('playMtxBtn').classList.toggle('on', show && state.chordPlay === 'matrix');
     if ($('chordUpDown')) $('chordUpDown').checked = !!state.chordUpDown;
+    if ($('chordBoxAccCtl')) $('chordBoxAccCtl').hidden = !show;
+    if ($('chordBoxAcc')) $('chordBoxAcc').checked = !!state.chordBoxAcc;
     if ($('chordBoard')) $('chordBoard').hidden = true;
     if ($('chordInvCard')) $('chordInvCard').hidden = !show;
     if (show) { bindChordBoard(); renderChordBoard(); }
@@ -5683,6 +5727,6 @@
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
-    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

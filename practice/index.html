@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=23">
-<link rel="stylesheet" href="style.css?v=23">
+<link rel="stylesheet" href="fonts.css?v=24">
+<link rel="stylesheet" href="style.css?v=24">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -522,6 +522,7 @@
           <button id="playBtn" class="action" title="Play or stop what is on the stave (Space)">▶ Play chromatic range</button>
           <button type="button" id="playInvBtn" class="action chord-play" hidden data-label="Inversions" title="Show the inversions in the list on the left, like the sections in Transcribe. Click a row to see it on the stave; press play on the row to loop it.">Inversions</button>
           <button type="button" id="playMtxBtn" class="action chord-play" hidden data-label="Inversion matrix" title="Show the inversion matrix in the list on the left, one row per starting note. Click a row to see its patterns on the stave; press play on the row to loop it.">Inversion matrix</button>
+          <label class="switch chord-boxacc" id="chordBoxAccCtl" hidden title="Show each pattern box with its own sharps and flats. In printed music a sharp or flat lasts to the end of the bar."><input type="checkbox" id="chordBoxAcc" checked title="Show each pattern box with its own sharps and flats. In printed music a sharp or flat lasts to the end of the bar."> <span>Show sharps and flats in every pattern</span></label>
         </div>
       <div class="c-loop loop-rail scale-only tools-scale" hidden>
         <span class="ctl-label loop-k" title="Repeat just a stretch of the exercise, e.g. a few tricky high or low notes">Loop:</span>
@@ -717,9 +718,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=23"></script>
-<script src="scale-playlist.js?v=23"></script>
-<script src="longtones.js?v=23"></script>
+<script src="app.js?v=24"></script>
+<script src="scale-playlist.js?v=24"></script>
+<script src="longtones.js?v=24"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -802,8 +803,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=23"></script>
-<script src="bridge.js?v=23"></script>
+<script src="help.js?v=24"></script>
+<script src="bridge.js?v=24"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

@@ -3676,3 +3676,17 @@ body[data-pattern="straight"] #patViewSeg { display: none !important; }
 
 .pattern-bar .pb-mode { display: inline-flex; align-items: center; gap: .35rem; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
 .pattern-bar .pb-mode #startOnPick { max-width: 12rem; flex: 0 1 12rem; }
+
+
+/* v24: per-box accidentals tick, beside the Inversions / Matrix buttons */
+body.sleeve-a3 .stave-play .chord-boxacc{
+  display:inline-flex;align-items:center;gap:.28rem;
+  margin:0 0 0 .15rem;max-width:15.5rem;white-space:normal;
+  color:var(--ink);
+}
+body.sleeve-a3 .stave-play .chord-boxacc span{
+  font:600 .62rem/1.2 var(--narrow);letter-spacing:.02em;
+  text-transform:none;color:var(--ink);
+}
+body.sleeve-a3 .stave-play .chord-boxacc[hidden]{display:none!important}
+body.sleeve-a3 .stave-play .chord-boxacc input{margin:0;flex:0 0 auto}
