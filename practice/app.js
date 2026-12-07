@@ -41,6 +41,7 @@
     thirds:     { group: 'Basics', label: 'In thirds (chromatic: minor thirds)', rhythm: 'quavers', title: 'Diatonic thirds: 1–3, 2–4, 3–5 … (in a chromatic scale these are minor thirds)' },
     altThirds:  { group: 'Basics', label: 'Alternating thirds (1-3-2-4 …)', cell: [0, 2, 1, 3], chromCell: [0, 3, 1, 4], rhythm: 'quavers', title: 'Up a third, then down a third, stepping up the scale: 1–3–2–4, 2–4–3–5 …' },
     fourths:    { group: 'Basics', label: 'In fourths (1-4, 2-5 …)', cell: [0, 3], chromCell: [0, 5], rhythm: 'quavers', title: 'Diatonic fourths: 1–4, 2–5, 3–6 … (in a chromatic scale these are perfect fourths)' },
+    fifths:     { group: 'Basics', label: 'In fifths (1-5, 2-6 …)', cell: [0, 4], chromCell: [0, 7], rhythm: 'quavers', title: 'Diatonic fifths: 1–5, 2–6, 3–7 … (in a chromatic scale these are perfect fifths)' },
     altFourths: { group: 'Basics', label: 'Alternating fourths (1-4-2-5 …)', cell: [0, 3, 1, 4], chromCell: [0, 5, 1, 6], rhythm: 'quavers', title: 'Up a fourth, then down a fourth, stepping up the scale: 1–4–2–5, 2–5–3–6 …' },
     sixths:     { group: 'Basics', label: 'In sixths (1-6, 2-7 …)', cell: [0, 5], chromCell: [0, 9], rhythm: 'quavers', title: 'Diatonic sixths: 1–6, 2–7, 3–8 … (in a chromatic scale these are major sixths)' },
     altSixths:  { group: 'Basics', label: 'Alternating sixths (1-6-2-7 …)', cell: [0, 5, 1, 6], chromCell: [0, 9, 1, 10], rhythm: 'quavers', title: 'Up a sixth, then down a sixth, stepping up the scale: 1–6–2–7, 2–7–3–8 …' },
@@ -89,6 +90,7 @@
     natural:  [0,2,3,5,7,8,10],
     harmonic: [0,2,3,5,7,8,11],
     melodic:  [0,2,3,5,7,9,11],
+    dorian:   [0,2,3,5,7,9,10],
   };
   // Written keys offered (tonic letter index, accidental). F♯/G♭ major and D♯/E♭ minor are both listed.
   const MAJOR_KEYS = [[0,0],[1,-1],[1,0],[2,-1],[2,0],[3,0],[3,1],[4,-1],[4,0],[5,-1],[5,0],[6,-1],[6,0]];
@@ -130,7 +132,7 @@
     modesOfKey: false,   // Scale menu: Modes of a key (playlist of the seven modes)
     modeEvery: false,    // Scale menu: Mode on every root (parallel modes, e.g. C Dorian, F Dorian, …)
     modeEveryId: 'dorian',
-    minorForm: 'natural', dimForm: 'hw', pattern: 'straight', lastPattern: 'thirds', scaleKind: 'scales', upDown: true, tempo: 100,
+    minorForm: 'natural', dimForm: 'hw', pattern: 'straight', lastPattern: 'thirds', scaleKind: 'scales', scaleStep: 1, scaleStepSub: null, upDown: true, tempo: 100,
     chromSpell: 'auto', drumStyle: 'swing',
     rhythm: 'auto', swing: 66, accents: false, direction: 'fwd', metroOn: false, twoFour: false, clickVol: -8, playKey: null,
     loopA: null, loopB: null, loopMode: 'off', finishRoot: true, startRoot: false, thruKeys: 1, thruRandom: false, thruPause: 1, thruHoldLast: true, thruDir: 'sharps', drill: '', drillStart4: false, drillSmooth: false, drillThru: 'one', drillPiano: true, drillPage: 0, finishing: false, arm: null, countIn: 4,
@@ -369,7 +371,16 @@
     locrian: ['♭2', '♭3', '♭5', '♭6', '♭7'],
   };
   const MAJOR_DEG_PC = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11 };
-  function alterList(mode) { return ALTER_FROM_MAJOR[mode] || []; }
+  function alterList(mode) {
+    if (mode === 'minor') {
+      const f = state.minorForm;
+      if (f === 'harmonic') return ['♭3', '♭6'];
+      if (f === 'melodic') return ['♭3'];
+      if (f === 'dorian') return ['♭3', '♭7'];
+      return ['♭3', '♭6', '♭7'];
+    }
+    return ALTER_FROM_MAJOR[mode] || [];
+  }
   function degreeAlterations(k) {
     if (!k || !alterList(k.mode).length) return {};
     const root = rootPcOf({ letter: k.letter, acc: k.acc, mode: 'major' });
@@ -458,7 +469,7 @@
     const k = state.key;
     const lab = sel.previousElementSibling;
     const wrap = sel.closest('.pb-mode');
-    if (state.modeEvery && state.mode === 'scales') {
+    if (state.modeEvery && !state.modesOfKey && state.mode === 'scales') {
       sel.hidden = false;
       if (lab && lab.htmlFor === 'startOnPick') lab.hidden = false;
       if (wrap) wrap.hidden = false;
@@ -471,7 +482,8 @@
       if (sel.value !== cur) sel.value = cur;
       return;
     }
-    const show = !!(k && state.mode === 'scales' && scaleDegrees(k).length >= 2 && k.mode !== 'chrom');
+    const stepOk = !state.scaleStep || state.scaleStep === 5 || state.modesOfKey || state.modeEvery;
+    const show = !!(stepOk && k && state.mode === 'scales' && scaleDegrees(k).length >= 2 && k.mode !== 'chrom');
     sel.hidden = !show;
     if (lab && lab.htmlFor === 'startOnPick') lab.hidden = !show;
     if (wrap) wrap.hidden = !show;
@@ -756,7 +768,7 @@
   function scaleTitle(k) {
     const r = tonicName(k), f = formOf(k);
     if (k.mode === 'major') return r + ' major';
-    if (k.mode === 'minor') return r + (f === 'harmonic' ? ' harmonic minor' : f === 'melodic' ? ' melodic minor' : ' minor');
+    if (k.mode === 'minor') return r + (f === 'harmonic' ? ' harmonic minor' : f === 'melodic' ? ' melodic minor' : f === 'dorian' ? ' Dorian minor' : ' minor');
     if (k.mode === 'dim') return r + ' dim (' + (f === 'hw' ? 'H–W' : 'W–H') + ')';
     if (k.mode === 'chrom') return 'Chromatic from ' + r;
     return r + ' ' + modeInfo(k).name;
@@ -776,9 +788,10 @@
         // Parallel modes: the heading is the mode (C Dorian); the subtitle says it is the root's major, altered.
         // Otherwise the key name stays the main heading; a Start-on mode is only a smaller line under it.
         big = concert ? parentC : parentW;
+        const showAlter = state.modeEvery || (state.key && state.key.mode === 'minor');
         const modeLine = so ? (concert
           ? ('starting on ' + tonicName(concertKey(so.modeKey)) + ' · ' + tonicName(concertKey(so.modeKey)) + '\u00a0' + so.modeShort)
-          : so.headingLine) : (state.modeEvery ? alterSubtitle(concert ? concertKey(state.key) : state.key) : '');
+          : so.headingLine) : (showAlter ? alterSubtitle(concert ? concertKey(state.key) : state.key) : '');
         const pitchLine = (concert ? 'written ' : 'concert ') + (concert ? parentW : parentC);
         sub = modeLine ? (modeLine + '\n' + pitchLine) : pitchLine;
       }
@@ -1218,7 +1231,8 @@
     const svg = $('stave') && $('stave').querySelector('svg'); if (!svg) return;
     svg.querySelectorAll('.mode-alter-ring, .mode-alter-lab').forEach((n) => n.remove());
     staveNoteEls.forEach((n) => { if (n.el) n.el.classList.remove('mode-alter'); });
-    if (!state.modeEvery || !state.key) return;
+    const showAlters = !!(state.key && (state.modeEvery || state.key.mode === 'minor'));
+    if (!showAlters) return;
     const map = degreeAlterations(state.key);
     if (!Object.keys(map).length) return;
     const NS = 'http://www.w3.org/2000/svg';
@@ -2588,6 +2602,21 @@
       sel.options[0].hidden = !!want;
     }
   }
+  function setPattern(id, opts) {
+    opts = opts || {};
+    if (!id || !PATTERNS[id]) return false;
+    const changed = state.pattern !== id;
+    state.pattern = id;
+    if ($('patternSel') && $('patternSel').value !== id) $('patternSel').value = id;
+    if (id !== 'straight') state.lastPattern = id;
+    const P = curPattern();
+    if (changed && P.drums && typeof setDrumStyle === 'function') setDrumStyle(P.drums);
+    if ($('swingCtl')) $('swingCtl').hidden = rhythmOf()[0] !== 'swing';
+    if (typeof syncPatternPick === 'function') syncPatternPick();
+    if (typeof syncPatView === 'function') syncPatView();
+    if (!opts.silent) refreshAll();
+    return changed;
+  }
   (function fillPatterns() {
     const sel = $('patternSel'); const groups = {};
     Object.entries(PATTERNS).forEach(([id, P]) => {
@@ -3330,6 +3359,7 @@
       + '<tr><td>6th</td><td>Aeolian (natural minor)</td><td>The natural minor scale. Fits a m7, often a vi chord.</td></tr>'
       + '<tr><td>7th</td><td>Locrian</td><td>Minor with a flat 2nd and a flat 5th. Fits a m7♭5.</td></tr>'
       + '</table>'
+      + '<p>Every major key has a <b>relative minor</b> that starts on its 6th note and shares the same key signature (C major and A minor, G major and E minor). That is the natural minor in Step 2. The other minor forms (harmonic, jazz melodic, and Dorian) change a note or two against the same root’s major scale — those changes are marked in amber.</p>'
       + '<p>The key wheel follows the same idea: jazz tunes often move in 4ths (adding flats: C, F, B♭…). A ii–V–I is three steps that way around the circle. Press <b>Why?</b> on the wheel for more on that.</p>'
       + '<p><b>5-note groups</b> (1–2–3–4–5, then from the 2nd degree, and so on) train your fingers to start on every degree of the scale, not only the root. It is a common jazz building block: a short, singable run you can aim so that it lands on a chord tone.</p>'
       + '<h3>How to practise</h3>'
@@ -5652,7 +5682,7 @@
     state, samplers, ready: readyPromise, noteOn, noteOff, loadTone, startPlayback, stopPlayback,
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
-    scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
+    scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();

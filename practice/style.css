@@ -2877,9 +2877,11 @@ dialog.help-sheet{max-width:min(44rem,94vw)}
 .select-col .spl-r2 select[data-a="reps"]{flex:0 0 2.5em}
 
 /* ---------- Scale play list: per-key groups ---------- */
-.spl-pick{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem .45rem;margin:0 0 .25rem;min-width:0}
+.spl-pick{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .45rem;margin:0 0 .2rem;min-width:0}
 .spl-pick-lab{flex:0 0 auto;font:700 .7rem/1 var(--narrow);letter-spacing:.12em;text-transform:uppercase;color:#6FC9D2}
-.spl-pick select{flex:1 1 auto;min-width:0;max-width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--ink);font:700 .8rem/1.2 var(--narrow);padding:.35rem .4rem;height:2rem}
+.spl-pick select{flex:1 1 auto;min-width:0;max-width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--ink);font:700 .92rem/1.2 var(--narrow);padding:.4rem .45rem;height:2.15rem}
+.spl-pick select#splStepSub,.spl-pick .spl-step-sub{flex:1 1 100%;font-size:.8rem;height:1.9rem;padding:.25rem .4rem;font-weight:600}
+.spl-pick select#splStepSub[hidden]{display:none!important}
 .spl-mode-hint{flex:1 1 100%;margin:0;font:400 .58rem/1.25 'News Cycle', var(--narrow), sans-serif;color:#8a8478}
 .spl-mode-hint[hidden]{display:none!important}
 .spl-panel .spl-top{opacity:.95}

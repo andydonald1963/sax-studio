@@ -46,6 +46,14 @@
     const pk = parseKey(k.key);
     if (pk.mode === 'major') return tonicOf(k.key) + ' major';
     if (g && g.modeEvery) return tonicOf(k.key) + ' ' + modeNameOf(k.key);
+    if (pk.mode === 'minor') {
+      const f = (g && g.form) || st.minorForm || 'natural';
+      const r = tonicOf(k.key);
+      if (f === 'harmonic') return r + ' harmonic minor';
+      if (f === 'melodic') return r + ' melodic minor';
+      if (f === 'dorian') return r + ' Dorian minor';
+      return r + ' minor';
+    }
     return tonicOf(k.key);
   };
   const keyRowBadge = (g, k) => {
@@ -172,7 +180,14 @@
   }
 
   const patName = (p) => (S.PATTERNS[p] || {}).label || p;
-  const formTag = (g) => g.mode === 'dim' ? (g.form === 'wh' ? ' (whole-half)' : ' (half-whole)') : g.mode === 'minor' && g.form !== 'natural' ? ` (${g.form})` : '';
+  const formTag = (g) => {
+    if (g.mode === 'dim') return g.form === 'wh' ? ' (whole-half)' : ' (half-whole)';
+    if (g.mode !== 'minor' || !g.form || g.form === 'natural') return '';
+    if (g.form === 'harmonic') return ' (harmonic)';
+    if (g.form === 'melodic') return ' (jazz melodic)';
+    if (g.form === 'dorian') return ' (Dorian)';
+    return ' (' + g.form + ')';
+  };
   const scaleName = (g) => { const M = S.MODE_INFO[g.mode]; return ((M && M.label) || g.mode).replace(/\s*\(.*\)/, '') + formTag(g); };
   const modeEveryTitle = (mode) => {
     if (mode === 'major') return 'Major';
@@ -271,9 +286,11 @@
     return true;
   }
   function findScaleGroup(mode, form) {
-    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode === mode && (form == null || g.form === form));
+    const hits = items.map((g, i) => ({ g, i })).filter(({ g }) => g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode === mode);
     if (!hits.length) return null;
-    return hits.find(({ g }) => g.id === activeId) || hits[0];
+    const byForm = (form == null) ? hits : hits.filter(({ g }) => g.form === form);
+    const pool = byForm.length ? byForm : hits;
+    return pool.find(({ g }) => g.id === activeId) || pool[0];
   }
   function makeModesKeys(start) {
     const parentVal = start && String(start).indexOf('major:') === 0 ? start : (pickKey('major', start ? pcOf(start) : 0) || 'major:0:0');
@@ -399,6 +416,7 @@
       g.open = true;
     }
     st.modesOfKey = true;
+    st.modeEvery = false;
     save(); render();
     const show = tickedKeys(g)[0] || g.keys[0];
     if (show) applyKeyItem(g, show);
@@ -427,6 +445,9 @@
       g.form = form;
       if (st.tempo) g.tempo = st.tempo;
       g.upDown = st.upDown !== false;
+      g.on = true;
+      g.open = true;
+      activeId = g.id;
       save(); render();
       return g;
     }
@@ -695,53 +716,277 @@
   }
   const MODE_EXPLAIN = 'A mode is the major scale started on a different note. Same notes, new home note — so each one sounds different and has its own name. C major started on D = D Dorian.';
   const MODE_EVERY_EXPLAIN = ' Here each mode starts on the same root, so you hear what changes (shown in amber).';
+  const STEP_STORE = 'saxStudio.scaleStep';
+  const STEP_SUB_STORE = 'saxStudio.scaleStepSub';
+  const SCALE_STEPS = [
+    { id: 1, value: 'step:major', label: '1 · Major keys' },
+    { id: 2, value: 'step:minor', label: '2 · Minor keys' },
+    { id: 3, value: 'step:intervals', label: '3 · Intervals in the key' },
+    { id: 4, value: 'step:shapes', label: '4 · Shapes in the key' },
+    { id: 5, value: 'step:modes', label: '5 · Modes' },
+    { id: 6, value: 'step:colours', label: '6 · More colours' },
+  ];
+  const STEP_SUBS = {
+    2: [
+      { value: 'natural', label: 'Natural minor', title: '♭3 ♭6 ♭7 against the same root’s major, marked in amber.' },
+      { value: 'harmonic', label: 'Harmonic minor', title: '♭3 ♭6 against the same root’s major, marked in amber.' },
+      { value: 'melodic', label: 'Melodic minor (jazz)', title: '♭3 only; same notes up and down. The classical version comes down as natural minor.' },
+      { value: 'dorian', label: 'Dorian minor', title: '♭3 ♭7 — the everyday jazz minor sound over a minor 7th chord. See Step 5 Modes.' },
+    ],
+    3: [
+      { value: 'thirds', label: '3rds' },
+      { value: 'fourths', label: '4ths' },
+      { value: 'fifths', label: '5ths' },
+      { value: 'sixths', label: '6ths' },
+    ],
+    4: [
+      { value: 'triads', label: 'Triads' },
+      { value: 'sevenths', label: '7th arpeggios' },
+      { value: 'fives', label: '5-note groups' },
+    ],
+    5: [
+      { value: 'modesof', label: 'Modes of a key' },
+      { value: 'modevery', label: 'Mode on every root' },
+    ],
+    6: [
+      { value: 'majpent', label: 'Major pentatonic' },
+      { value: 'minpent', label: 'Minor pentatonic' },
+      { value: 'blues', label: 'Blues' },
+      { value: 'whole', label: 'Whole tone' },
+      { value: 'dim-hw', label: 'Diminished (half-whole)' },
+      { value: 'dim-wh', label: 'Diminished (whole-half)' },
+    ],
+  };
+  const DEFAULT_SUB = { 2: 'natural', 3: 'thirds', 4: 'triads', 5: 'modesof', 6: 'majpent' };
+  const STEP_DEFAULT_PATTERN = { 1: 'straight', 2: 'straight', 3: 'thirds', 4: 'triads', 5: 'straight', 6: 'straight' };
+  const RELATED_PAT = {
+    thirds: ['thirds', 'altThirds'],
+    fourths: ['fourths', 'altFourths'],
+    fifths: ['fifths'],
+    sixths: ['sixths', 'altSixths'],
+    triads: ['triads', 'triadsAlt'],
+    sevenths: ['sevenths', 'seventhsAlt'],
+    fives: ['fives'],
+  };
+  const STEP_WHY = {
+    1: 'The twelve major keys — your home base. Play the straight scale, then go round the cycle.',
+    3: 'Playing in 3rds and 4ths trains your fingers and ears to jump, not just step — the start of melodic playing. Shown on the major keys.',
+    4: 'These are the shapes tunes are made from — triads, 7th arpeggios, and 5-note groups — practised up the major scale. Shown on the major keys.',
+    6: 'Pentatonic, blues, whole tone and diminished scales add colour on top of the major and minor you have already practised.',
+  };
+  const MINOR_WHY = {
+    natural: 'Each minor is the same root’s major with a few notes lowered — marked in amber (♭3 ♭6 ♭7). Natural minor is also the relative minor of a major key (C major and A minor share a key signature).',
+    harmonic: 'Each minor is the same root’s major with a few notes lowered — marked in amber (♭3 ♭6). Harmonic minor raises the 7th of natural minor.',
+    melodic: 'Each minor is the same root’s major with a lowered 3rd — marked in amber (♭3). Jazz melodic minor uses the same notes up and down. The classical version comes down as natural minor.',
+    dorian: 'Each minor is the same root’s major with a few notes lowered — marked in amber (♭3 ♭7). Dorian minor is the everyday jazz minor sound over a minor 7th chord — see Step 5 Modes.',
+  };
+  let applyingStep = false;
+
+  function persistStep() {
+    try {
+      localStorage.setItem(STEP_STORE, String(st.scaleStep || 1));
+      if (st.scaleStepSub != null) localStorage.setItem(STEP_SUB_STORE, String(st.scaleStepSub));
+    } catch (e) { /* storage blocked */ }
+  }
+  function currentTypeMode() {
+    const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
+    if (st.modeEvery || (g && g.modeEvery)) return 'modevery';
+    if (st.modesOfKey || (g && g.modesOf)) return 'modesof';
+    if (g && g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode) return g.mode;
+    if (st.key && st.key.mode) return st.key.mode;
+    return 'major';
+  }
+  function inferScaleStep() {
+    const mode = currentTypeMode();
+    const pat = st.pattern || 'straight';
+    const form = st.minorForm || 'natural';
+    const dim = st.dimForm || 'hw';
+    if (mode === 'modesof' || mode === 'modevery') return { step: 5, sub: mode };
+    if (mode === 'minor') {
+      const sub = (form === 'harmonic' || form === 'melodic' || form === 'dorian') ? form : 'natural';
+      return { step: 2, sub: sub };
+    }
+    if (mode === 'majpent' || mode === 'minpent' || mode === 'blues' || mode === 'majblues' || mode === 'whole' || mode === 'dim' || mode === 'chrom') {
+      let sub = mode;
+      if (mode === 'dim') sub = dim === 'wh' ? 'dim-wh' : 'dim-hw';
+      return { step: 6, sub: sub };
+    }
+    if (mode && mode !== 'major' && S.MODE_INFO && S.MODE_INFO[mode]) {
+      return { step: 5, sub: 'modevery' };
+    }
+    const imap = { thirds: 'thirds', altThirds: 'thirds', fourths: 'fourths', altFourths: 'fourths', fifths: 'fifths', sixths: 'sixths', altSixths: 'sixths' };
+    const smap = { triads: 'triads', triadsAlt: 'triads', sevenths: 'sevenths', seventhsAlt: 'sevenths', fives: 'fives' };
+    if (imap[pat]) return { step: 3, sub: imap[pat] };
+    if (smap[pat]) return { step: 4, sub: smap[pat] };
+    return { step: 1, sub: null };
+  }
+  function migrateScaleStep() {
+    let step = 0, sub = null, had = false;
+    try {
+      const s = localStorage.getItem(STEP_STORE);
+      const u = localStorage.getItem(STEP_SUB_STORE);
+      if (s && +s >= 1 && +s <= 6) { step = +s; sub = u; had = true; }
+    } catch (e) { /* */ }
+    if (!had) {
+      const inf = inferScaleStep();
+      step = inf.step;
+      sub = inf.sub;
+    }
+    st.scaleStep = step || 1;
+    st.scaleStepSub = sub || DEFAULT_SUB[st.scaleStep] || null;
+    persistStep();
+  }
+  function typeFamilyStep(mode) {
+    if (mode === 'modesof' || mode === 'modevery') return { step: 5, sub: mode };
+    if (mode === 'minor') {
+      const form = st.minorForm || 'natural';
+      const sub = (form === 'harmonic' || form === 'melodic' || form === 'dorian') ? form : 'natural';
+      return { step: 2, sub: sub };
+    }
+    if (mode === 'majpent' || mode === 'minpent' || mode === 'blues' || mode === 'majblues' || mode === 'whole' || mode === 'dim' || mode === 'chrom') {
+      let sub = mode;
+      if (mode === 'dim') sub = (st.dimForm === 'wh') ? 'dim-wh' : 'dim-hw';
+      return { step: 6, sub: sub };
+    }
+    if (mode && mode !== 'major' && S.MODE_INFO && S.MODE_INFO[mode]) return { step: 5, sub: 'modevery' };
+    return null;
+  }
+  function softSyncStep() {
+    if (applyingStep) return;
+    const mapped = typeFamilyStep(currentTypeMode());
+    if (!mapped) return;
+    if (mapped.step !== st.scaleStep) {
+      st.scaleStep = mapped.step;
+      st.scaleStepSub = mapped.sub;
+      persistStep();
+    } else if (mapped.sub && mapped.sub !== st.scaleStepSub) {
+      st.scaleStepSub = mapped.sub;
+      persistStep();
+    }
+  }
+  function stepWhy(step, sub) {
+    if (step === 2) return MINOR_WHY[sub] || MINOR_WHY.natural;
+    if (step === 5) {
+      const modeEvery = sub === 'modevery' || !!(st.modeEvery);
+      return MODE_EXPLAIN + (modeEvery ? MODE_EVERY_EXPLAIN : '');
+    }
+    return STEP_WHY[step] || '';
+  }
   function syncModeHint() {
     const el = $('splModeHint'); if (!el) return;
-    const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
-    const modeEvery = !!(st.modeEvery || (g && g.modeEvery));
-    const modesOf = !!(st.modesOfKey || (g && g.modesOf));
-    if (modesOf || modeEvery) {
-      el.textContent = MODE_EXPLAIN + (modeEvery ? MODE_EVERY_EXPLAIN : '');
-      el.hidden = false;
-    } else {
-      el.textContent = '';
-      el.hidden = true;
+    const step = st.scaleStep || 1;
+    const sub = st.scaleStepSub || DEFAULT_SUB[step] || null;
+    const text = stepWhy(step, sub);
+    el.textContent = text || '';
+    el.hidden = !text;
+  }
+  function fillStepSub() {
+    const sub = $('splStepSub'); if (!sub) return;
+    const step = st.scaleStep || 1;
+    const opts = (STEP_SUBS[step] || []).slice();
+    if (step === 6) {
+      const mode = currentTypeMode();
+      if (mode === 'chrom' && !opts.some((o) => o.value === 'chrom')) opts.push({ value: 'chrom', label: 'Chromatic' });
+      if (mode === 'majblues' && !opts.some((o) => o.value === 'majblues')) opts.push({ value: 'majblues', label: 'Major blues' });
+    }
+    if (!opts.length) { sub.hidden = true; sub.innerHTML = ''; return; }
+    sub.innerHTML = '';
+    opts.forEach((s) => {
+      const o = document.createElement('option');
+      o.value = s.value;
+      o.textContent = s.label;
+      if (s.title) o.title = s.title;
+      sub.appendChild(o);
+    });
+    const want = st.scaleStepSub || DEFAULT_SUB[step];
+    if (want && Array.from(sub.options).some((o) => o.value === want)) sub.value = want;
+    sub.hidden = false;
+  }
+  function syncFormSeg(form) {
+    const fs = $('formSeg');
+    if (!fs) return;
+    fs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-v') === form));
+  }
+  function syncDimSeg(form) {
+    const ds = $('dimSeg');
+    if (!ds) return;
+    ds.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-v') === form));
+  }
+  function applyScaleStep(step, sub, opts) {
+    if (applyingStep) return;
+    applyingStep = true;
+    opts = opts || {};
+    try {
+      step = +step;
+      if (!(step >= 1 && step <= 6)) step = 1;
+      const prevStep = st.scaleStep;
+      const prevSub = st.scaleStepSub;
+      st.scaleStep = step;
+      sub = sub || DEFAULT_SUB[step] || null;
+      st.scaleStepSub = sub;
+      persistStep();
+
+      const defaultPat = (step === 3 || step === 4) ? (sub || STEP_DEFAULT_PATTERN[step]) : STEP_DEFAULT_PATTERN[step];
+      if (!opts.skipPattern && defaultPat && S.setPattern) {
+        const keep = RELATED_PAT[sub] && RELATED_PAT[sub].indexOf(st.pattern) >= 0;
+        if (!keep) S.setPattern(defaultPat, { silent: true });
+      }
+
+      if (step === 1) {
+        ensureType('major');
+      } else if (step === 2) {
+        const form = (sub === 'harmonic' || sub === 'melodic' || sub === 'dorian') ? sub : 'natural';
+        st.minorForm = form;
+        st.scaleStepSub = form;
+        syncFormSeg(form);
+        ensureType('minor');
+      } else if (step === 3 || step === 4) {
+        ensureType('major');
+      } else if (step === 5) {
+        if (sub === 'modevery') ensureType('modevery');
+        else ensureType('modesof');
+      } else if (step === 6) {
+        if (sub === 'dim-hw' || sub === 'dim-wh') {
+          st.dimForm = sub === 'dim-wh' ? 'wh' : 'hw';
+          syncDimSeg(st.dimForm);
+          ensureType('dim');
+        } else {
+          ensureType(sub || 'majpent');
+        }
+      }
+      if (typeof S.fillStartOn === 'function') S.fillStartOn();
+      if (typeof S.refreshAll === 'function') S.refreshAll();
+      fillType();
+    } finally {
+      applyingStep = false;
     }
   }
   function fillType() {
     const sel = $('splType'); if (!sel) return;
+    if (!st.scaleStep) migrateScaleStep();
+    softSyncStep();
     const gi = activeIndex(), g = gi >= 0 ? items[gi] : null;
-    const mode = (st.modeEvery || (g && g.modeEvery)) ? 'modevery' : ((st.modesOfKey || (g && g.modesOf)) ? 'modesof' : ((g && g.kind !== 'longtones' && !g.modesOf && !g.modeEvery && g.mode) || (st.key && st.key.mode) || ''));
-    const info = S.MODE_INFO || {};
     sel.innerHTML = '';
-    const scales = document.createElement('optgroup'); scales.label = 'Scales';
-    sel.appendChild(scales);
-    Object.entries(info).forEach(([m, M]) => {
-      const o = document.createElement('option'); o.value = 'type:' + m; o.textContent = M.label || typeShort(m);
-      scales.appendChild(o);
+    SCALE_STEPS.forEach((s) => {
+      const o = document.createElement('option');
+      o.value = s.value;
+      o.textContent = s.label;
+      sel.appendChild(o);
     });
-    const modes = document.createElement('optgroup'); modes.label = 'Modes';
-    sel.appendChild(modes);
-    const o = document.createElement('option'); o.value = 'type:modesof'; o.textContent = 'Modes of a key';
-    o.title = 'The seven modes of one parent key, as a playlist.';
-    modes.appendChild(o);
-    const o2 = document.createElement('option'); o2.value = 'type:modevery'; o2.textContent = 'Mode on every root';
-    o2.title = 'The same mode on every root (C Dorian, F Dorian, …). Each one is that root’s major scale with the mode’s altered degrees marked.';
-    modes.appendChild(o2);
-    const longs = items.filter((x) => x.kind === 'longtones');
-    if (longs.length) {
-      const lg = document.createElement('optgroup'); lg.label = 'Long tones';
-      longs.forEach((x) => {
-        const o = document.createElement('option'); o.value = 'g:' + x.id; o.textContent = typeLabel(x);
-        lg.appendChild(o);
-      });
-      sel.appendChild(lg);
+    if (g && g.kind === 'longtones') {
+      const o = document.createElement('option');
+      o.value = 'g:' + g.id;
+      o.textContent = typeLabel(g);
+      sel.appendChild(o);
+      sel.value = 'g:' + g.id;
+    } else {
+      const want = 'step:' + (SCALE_STEPS[st.scaleStep - 1] && SCALE_STEPS[st.scaleStep - 1].value.slice(5));
+      sel.value = want;
     }
-    if (g && g.kind === 'longtones') sel.value = 'g:' + g.id;
-    else if (mode) sel.value = 'type:' + mode;
-    if (mode && sel.value !== 'type:' + mode && !(g && g.kind === 'longtones')) sel.value = 'type:' + mode;
+    fillStepSub();
     syncModeHint();
   }
+
   function nKeysFor(mode) {
     if (mode === 'dim') return 3;
     if (mode === 'whole') return 2;
@@ -1224,8 +1469,15 @@
   if ($('splType')) $('splType').addEventListener('change', (e) => {
     const v = e.target.value;
     if (P.on) stopList('Stopped');
-    if (v.slice(0, 5) === 'type:') ensureType(v.slice(5));
+    if (v.slice(0, 5) === 'step:') {
+      const id = SCALE_STEPS.find((s) => s.value === v);
+      applyScaleStep(id ? id.id : 1, (id && st.scaleStep === id.id) ? st.scaleStepSub : (id ? DEFAULT_SUB[id.id] : null));
+    } else if (v.slice(0, 5) === 'type:') ensureType(v.slice(5));
     else if (v.slice(0, 2) === 'g:') { activeId = v.slice(2); const g = items[activeIndex()]; if (g) g.open = true; save(); render(); }
+  });
+  if ($('splStepSub')) $('splStepSub').addEventListener('change', (e) => {
+    if (P.on) stopList('Stopped');
+    applyScaleStep(st.scaleStep || 1, e.target.value);
   });
   $('splAdd').addEventListener('click', () => addCurrent(currentHow()));
   $('splAddHere').addEventListener('click', () => addCurrent(($('splAddHowHere') && $('splAddHowHere').value) || currentHow()));
@@ -1298,7 +1550,7 @@
   if ($('thruDir')) $('thruDir').addEventListener('change', afterUi(() => syncChosenList({ reorder: true })));
   if ($('upDown')) $('upDown').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
 
-  load(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
+  load(); migrateScaleStep(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
   if (st.mode === 'scales' && st.key) syncChosenList();
   try {
     const saved = localStorage.getItem('saxStudio.splTab');
@@ -1311,7 +1563,7 @@
     play, stop: () => stopList('Stopped'), next: () => nextPrev(1), prev: () => nextPrev(-1),
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, curId: P.curId, curKi: P.curKi, curValue: P.curValue, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
-    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir,
+    activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir, applyScaleStep, inferScaleStep, migrateScaleStep, fillType, SCALE_STEPS,
     playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, currentRow, findKeyIndex, invalidatePlaySegs, queueChanged, resetGroup, applyStandardOrder, listOrder: () => {
       const g = items[activeIndex()];
       return g && g.keys ? g.keys.map((k) => k.key) : [];

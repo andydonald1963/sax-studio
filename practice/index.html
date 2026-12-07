@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=22">
-<link rel="stylesheet" href="style.css?v=22">
+<link rel="stylesheet" href="fonts.css?v=23">
+<link rel="stylesheet" href="style.css?v=23">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -21,8 +21,9 @@
     </div>
     <section class="spl-panel" id="splPanel" hidden aria-label="Scales">
       <div class="spl-pick" id="splPick">
-        <label class="spl-pick-lab" for="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe.">Scale</label>
-        <select id="splType" title="Choose which scale to practise. Only this scale’s keys are shown and played, like one song in Transcribe."></select>
+        <label class="spl-pick-lab" for="splType" title="A clear path through scales, from major keys to modes and colour. This is the one place to choose what to practise.">Step</label>
+        <select id="splType" title="A numbered path through scales, from major keys to modes and colour. This is the one place to choose what to practise."></select>
+        <select id="splStepSub" class="spl-step-sub" hidden title="A choice within this step"></select>
         <p class="spl-mode-hint" id="splModeHint" hidden></p>
       </div>
       <div class="spl-top">
@@ -75,6 +76,7 @@
           <button data-v="natural" class="on">Natural</button>
           <button data-v="harmonic">Harmonic</button>
           <button data-v="melodic">Melodic</button>
+          <button type="button" data-v="dorian" hidden>Dorian</button>
         </div>
       </div>
       <div class="ctl" id="dimFormCtl" hidden>
@@ -715,9 +717,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=22"></script>
-<script src="scale-playlist.js?v=22"></script>
-<script src="longtones.js?v=22"></script>
+<script src="app.js?v=23"></script>
+<script src="scale-playlist.js?v=23"></script>
+<script src="longtones.js?v=23"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -800,8 +802,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=22"></script>
-<script src="bridge.js?v=22"></script>
+<script src="help.js?v=23"></script>
+<script src="bridge.js?v=23"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
