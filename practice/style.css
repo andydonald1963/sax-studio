@@ -3698,3 +3698,15 @@ body.sleeve-a3 .stave-play .chord-boxacc input{margin:0;flex:0 0 auto}
 
 /* v27 (Smoother sound on tablets): fade the circle's trail in a few steps, not every frame (fill cannot be animated on the GPU) */
 .smooth-audio .kc-seg.trail .kc-shape { animation: kcTrail 1.2s steps(5, end) forwards; }
+
+/* v28: preset tricky-bit loops, in the loop row */
+.loop-break { flex: 0 0 100%; height: 0; }
+.loop-zones { display: inline-flex; flex: 0 0 auto; flex-wrap: nowrap; gap: .1rem .9rem; align-items: center; padding-left: .1rem; }
+body.sleeve-a3 .lp-sleeve .stave-head .loop-rail .pill { white-space: nowrap; }
+.loop-zone { display: inline-flex; align-items: center; gap: .22rem; cursor: pointer; font: 700 .66rem/1.1 var(--narrow); letter-spacing: .03em; color: var(--play-ink, #2a2925); white-space: nowrap; }
+.loop-zone input { margin: 0; accent-color: #1F7F86; }
+.loop-zone.off { opacity: .45; cursor: not-allowed; }
+.loop-zone.off span { text-decoration: line-through; }
+/* v28: the preset zone boxes get a row of their own under the loop buttons */
+body.sleeve-a3 .lp-sleeve.cover59 .c-loop { flex-wrap: wrap; row-gap: .1rem; }
+body.sleeve-a3 .lp-sleeve.cover59 .c-loop .pill { white-space: nowrap; }

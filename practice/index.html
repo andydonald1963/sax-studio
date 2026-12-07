@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=27">
-<link rel="stylesheet" href="style.css?v=27">
+<link rel="stylesheet" href="fonts.css?v=28">
+<link rel="stylesheet" href="style.css?v=28">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -534,7 +534,6 @@
         <button id="loopStartBtn" class="pill" title="Then click a note on the stave to start the loop there">Set loop start</button>
         <button id="loopEndBtn" class="pill" title="Then click a note on the stave to end the loop there">Set loop end</button>
         <button id="loopClearBtn" class="pill" title="Remove the loop and play the whole exercise">Clear loop</button>
-        <span id="loopReadout" class="small"></span>
         <span class="loop-help-wrap"><button type="button" id="loopHelpBtn" class="loop-help-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="loopHelp" title="Show how to loop a few tricky high or low notes">? How to loop tricky notes</button>
           <div id="loopHelp" class="loop-help" role="dialog" aria-label="How to loop tricky notes" hidden>
             <p class="lh-title">Looping the tricky high and low notes</p>
@@ -542,10 +541,18 @@
               <li><strong>Shift-click</strong> the first note on the stave, then click the last note. (Or press <em>Set loop start</em>, click a note, then <em>Set loop end</em> and click another.)</li>
               <li>Press <strong>Play</strong> or <kbd>Space</kbd>: just that stretch repeats until you press Stop.</li>
               <li>Slow the <strong>Tempo</strong> right down (60–80) for the low B♭, B and C and the palm-key notes at the top (D6–F♯6), then speed up a notch at a time once it feels even.</li>
+              <li>Or just tick <strong>Bottom end</strong> (lowest note to E4), <strong>The break</strong> (A4 to D5 and one note either side) or <strong>Top end</strong> (C6 up): that part of the scale repeats up and down on the beat. Tick more than one and they play in turn, low to high. A box greys out if the key has no notes there.</li>
               <li>Turn on <strong>Finish on root when stopped</strong> if you want to land on the key note; <em>Clear loop</em> goes back to the whole exercise, <kbd>Esc</kbd> cancels a half-set loop.</li>
             </ol>
             <button type="button" class="loop-help-close" title="Close these tips">Got it</button>
           </div></span>
+        <span class="loop-break" aria-hidden="true"></span>
+        <span class="loop-zones" role="group" aria-label="Preset loops for the tricky parts of the scale">
+          <label class="loop-zone" id="zoneLbl_bottom" title="Loops the lowest notes of the scale, up to E4, up and down."><input type="checkbox" id="zone_bottom"> <span>Bottom end</span></label>
+          <label class="loop-zone" id="zoneLbl_brk" title="Loops the scale notes from A4 to D5, plus one either side, up and down."><input type="checkbox" id="zone_brk"> <span>The break</span></label>
+          <label class="loop-zone" id="zoneLbl_top" title="Loops the scale notes from C6 up to the top of the scale, up and down."><input type="checkbox" id="zone_top"> <span>Top end</span></label>
+        </span>
+        <span id="loopReadout" class="small"></span>
       </div>
     </div>
   </section>
@@ -636,7 +643,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=27"></script>
+<script src="../smooth.js?v=28"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -724,9 +731,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=27"></script>
-<script src="scale-playlist.js?v=27"></script>
-<script src="longtones.js?v=27"></script>
+<script src="app.js?v=28"></script>
+<script src="scale-playlist.js?v=28"></script>
+<script src="longtones.js?v=28"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -809,8 +816,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=27"></script>
-<script src="bridge.js?v=27"></script>
+<script src="help.js?v=28"></script>
+<script src="bridge.js?v=28"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

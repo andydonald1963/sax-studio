@@ -1287,19 +1287,133 @@
   }
 
   // ---------- loop region ----------
-  const loopRange = () => (state.loopA !== null && state.loopB !== null
+  // ---------- v28: preset "tricky bit" loops (Bottom end, The break, Top end) ----------
+  // Zones are written tenor pitch (B♭3 = 58 … F♯6 = 90). Each is mapped to the notes the exercise really plays,
+  // so it follows the key, the pattern and the range. One ticked zone loops up and down; several are played in turn, low to high.
+  const ZONES = [
+    { id: 'bottom', label: 'Bottom end', test: (p) => p <= 64, ctx: 0, from: 'the lowest note', to: 'E4',
+      hint: 'Loops the lowest notes of the scale, up to E4, up and down. Good for the low B♭, B and C.' },
+    { id: 'brk', label: 'The break', test: (p) => p >= 69 && p <= 74, ctx: 1, from: 'A4', to: 'D5',
+      hint: 'Loops the scale notes from A4 to D5, plus one scale note either side, up and down. This is where the sax changes register.' },
+    { id: 'top', label: 'Top end', test: (p) => p >= 84, ctx: 0, from: 'C6', to: 'the top of the scale',
+      hint: 'Loops the scale notes from C6 up to the top of the scale as played, up and down. Good for the high notes and the palm keys.' },
+  ];
+  const ZONE_KEY = 'saxStudio.loopZones';
+  state.zones = { bottom: false, brk: false, top: false };
+  try { const z = JSON.parse(localStorage.getItem(ZONE_KEY) || 'null'); if (z && typeof z === 'object') ZONES.forEach((o) => { state.zones[o.id] = z[o.id] === true; }); } catch (e) { /* storage blocked */ }
+  const saveZones = () => { try { localStorage.setItem(ZONE_KEY, JSON.stringify(state.zones)); } catch (e) { /* storage blocked */ } };
+  // Index range [a, b] into seq for each zone (null when the zone has no notes). Only the way up is used when there is a way down.
+  function zoneSlices(seq) {
+    const out = { bottom: null, brk: null, top: null };
+    if (!seq || !seq.length) return out;
+    let top = -Infinity, peak = 0; seq.forEach((m, i) => { if (m > top) { top = m; peak = i; } });
+    const pitches = [...new Set(seq)].sort((x, y) => x - y);
+    const slice = (set) => {
+      if (!set.size) return null;
+      let a = -1, b = -1;
+      for (let i = 0; i <= peak; i++) if (set.has(seq[i])) { if (a < 0) a = i; b = i; }
+      if (a < 0) {                                   // only played on the way down (e.g. a scale started on its root): the first stretch of them
+        let i = 0; while (i < seq.length && !set.has(seq[i])) i++;
+        if (i >= seq.length) return null;
+        a = b = i; for (let j = i + 1; j < seq.length && j <= b + 3; j++) if (set.has(seq[j])) b = j;
+      }
+      return [a, b];
+    };
+    ZONES.forEach((z) => {
+      const inZ = pitches.filter(z.test);
+      if (!inZ.length) return;
+      const set = new Set(inZ);
+      if (z.ctx) {
+        const below = pitches.filter((p) => p < inZ[0]).pop(), above = pitches.find((p) => p > inZ[inZ.length - 1]);
+        if (below !== undefined) set.add(below);
+        if (above !== undefined) set.add(above);
+      }
+      out[z.id] = slice(set);
+    });
+    return out;
+  }
+  const zoneMemo = new WeakMap();
+  const zonesTicked = () => ZONES.some((z) => state.zones[z.id]);
+  // The ticked zones that have notes in this sequence, low to high.
+  function zoneRangesFor(seq) {
+    if (!seq || !zonesTicked()) return [];
+    let m = zoneMemo.get(seq); if (!m) { m = { sl: zoneSlices(seq), k: '', list: [] }; zoneMemo.set(seq, m); }
+    const k = ZONES.map((z) => (state.zones[z.id] ? 1 : 0)).join('');
+    if (m.k !== k) {
+      m.k = k; m.list = ZONES.filter((z) => state.zones[z.id] && m.sl[z.id]).map((z) => ({ id: z.id, label: z.label, r: m.sl[z.id] }))
+        .sort((x, y) => x.r[0] - y.r[0]);
+    }
+    return m.list;
+  }
+  const zonesNow = () => (state.mode === 'scales' && state.key && state.scaleKind !== 'patterns' ? zoneRangesFor(scaleSequence().all) : []);
+  const manualRange = () => (state.loopA !== null && state.loopB !== null
     ? [Math.min(state.loopA, state.loopB), Math.max(state.loopA, state.loopB)] : null);
+  const loopRange = () => {
+    const m = manualRange(); if (m) return m;
+    if (!zonesTicked()) return null;
+    const z = zonesNow(); return z.length ? [z[0].r[0], z[z.length - 1].r[1]] : null;
+  };
+  // A pass over each zone: up to its top note and back down to its bottom. Single zone: round and round without repeating the turning notes.
+  function makeZoneIterator(once) {
+    let zi = 0, pos = null, step = 1, ended = false;
+    const nextZone = (Z) => {
+      if (zi + 1 < Z.length) { zi++; pos = Z[zi].r[0]; step = 1; return pos; }
+      if (once) { ended = true; return null; }
+      if (Z.length === 1 && Z[0].r[1] > Z[0].r[0]) { step = 1; pos = Z[0].r[0] + 1; return pos; }   // turn at the bottom: no repeated note
+      zi = 0; pos = Z[0].r[0]; step = 1; return pos;
+    };
+    return (Z) => {
+      if (ended) return null;
+      if (pos === null || zi >= Z.length || pos < Z[zi].r[0] || pos > Z[zi].r[1]) {   // first call, or the ticks changed under us
+        const j = pos === null ? 0 : Z.findIndex((x) => pos <= x.r[1]);
+        zi = j >= 0 ? j : 0; pos = Z[zi].r[0]; step = 1; return pos;
+      }
+      const [a, b] = Z[zi].r;
+      if (step > 0) { if (pos < b) { pos++; return pos; } if (b > a) { step = -1; pos--; return pos; } return nextZone(Z); }
+      if (pos > a) { pos--; return pos; }
+      return nextZone(Z);
+    };
+  }
+  function clearZones() {
+    if (!zonesTicked()) return;
+    ZONES.forEach((z) => { state.zones[z.id] = false; }); saveZones(); updateZoneUI();
+  }
+  function setZone(id, on) {
+    if (!(id in state.zones)) return;
+    state.zones[id] = !!on; saveZones();
+    if (on) { state.loopA = state.loopB = null; state.arm = null; prevLoop = null; updateArmButtons(); }   // a manual loop and a preset zone never both apply
+    updateZoneUI(); updateLoopReadout(); drawLoopOverlay();
+  }
+  function updateZoneUI() {
+    const seq = state.mode === 'scales' && state.key && state.scaleKind !== 'patterns' ? scaleSequence().all : null;
+    const sl = seq ? zoneSlices(seq) : { bottom: null, brk: null, top: null };
+    ZONES.forEach((z) => {
+      const cb = $('zone_' + z.id), lbl = $('zoneLbl_' + z.id); if (!cb) return;
+      const has = !!sl[z.id];
+      cb.disabled = !has; cb.checked = has && !!state.zones[z.id];
+      lbl.classList.toggle('off', !has);
+      lbl.title = has ? z.hint : (seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to E4' : z.id === 'top' ? 'from C6 up' : 'between A4 and D5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
+        : z.label + ': choose a key first, then this loops part of its scale.');
+    });
+  }
   function drawLoopOverlay() {
+    updateZoneUI();
     if (state.mode !== 'scales') return;
     const svg = $('stave').querySelector('svg');
     if (!svg) return;
     svg.querySelectorAll('.loop-region').forEach((n) => n.remove());
     staveNoteEls.forEach((n) => n.el && n.el.classList.remove('loop-edge'));
     if (!state.key) return;
-    let range = loopRange() || (state.loopA !== null ? [state.loopA, state.loopA] : null);
+    const man = manualRange() || (state.loopA !== null ? [state.loopA, state.loopA] : null);
     const ovl = patternOverlay();
-    if (range && ovl) { const ds = []; for (let i = range[0]; i <= range[1] && i < ovl.map.length; i++) ds.push(ovl.map[i]); range = ds.length ? [Math.min(...ds), Math.max(...ds)] : null; }
-    if (!range) {
+    // what to outline: the manual loop, or each ticked zone
+    const todo = man ? [{ r: man, label: manualRange() ? '⟲ loop' : '⟲ loop start' }] : zonesNow().map((z) => ({ r: z.r, label: '⟲ ' + z.label.toLowerCase() }));
+    const ranges = todo.map((t) => {
+      let range = t.r;
+      if (range && ovl) { const ds = []; for (let i = range[0]; i <= range[1] && i < ovl.map.length; i++) ds.push(ovl.map[i]); range = ds.length ? [Math.min(...ds), Math.max(...ds)] : null; }
+      return range ? { r: range, label: t.label } : null;
+    }).filter(Boolean);
+    if (!ranges.length) {
       if (state.loopMode === 'cont' && lineBoxes[0]) {
         const t = document.createElementNS('http://www.w3.org/2000/svg', 'text');
         t.setAttribute('class', 'loop-region loop-label cont-label');
@@ -1310,35 +1424,39 @@
       return;
     }
     const NS = 'http://www.w3.org/2000/svg';
-    const byLine = new Map();
-    staveNoteEls.forEach((n) => {
-      if (!n.el || n.seqIndex === null || n.seqIndex < range[0] || n.seqIndex > range[1]) return;
-      if (n.seqIndex === range[0] || n.seqIndex === range[1]) n.el.classList.add('loop-edge');
-      const bb = n.el.getBBox();
-      const cur = byLine.get(n.line) || { x1: Infinity, x2: -Infinity };
-      cur.x1 = Math.min(cur.x1, bb.x); cur.x2 = Math.max(cur.x2, bb.x + bb.width);
-      byLine.set(n.line, cur);
-    });
-    const firstLine = Math.min(...byLine.keys());
-    byLine.forEach((b, line) => {
-      const box = lineBoxes[line];
-      const rect = document.createElementNS(NS, 'rect');
-      rect.setAttribute('class', 'loop-region');
-      rect.setAttribute('x', b.x1 - 6); rect.setAttribute('y', box.y1);
-      rect.setAttribute('width', b.x2 - b.x1 + 12); rect.setAttribute('height', box.y2 - box.y1);
-      rect.setAttribute('rx', 8);
-      svg.insertBefore(rect, svg.firstChild);
-      if (line === firstLine) {
-        const t = document.createElementNS(NS, 'text');
-        t.setAttribute('class', 'loop-region loop-label');
-        t.setAttribute('x', b.x1 - 2); t.setAttribute('y', box.y1 + 13);
-        t.textContent = loopRange() ? '⟲ loop' : '⟲ loop start';
-        svg.appendChild(t);
-      }
+    ranges.forEach(({ r: range, label }) => {
+      const byLine = new Map();
+      staveNoteEls.forEach((n) => {
+        if (!n.el || n.seqIndex === null || n.seqIndex < range[0] || n.seqIndex > range[1]) return;
+        if (n.seqIndex === range[0] || n.seqIndex === range[1]) n.el.classList.add('loop-edge');
+        const bb = n.el.getBBox();
+        const cur = byLine.get(n.line) || { x1: Infinity, x2: -Infinity };
+        cur.x1 = Math.min(cur.x1, bb.x); cur.x2 = Math.max(cur.x2, bb.x + bb.width);
+        byLine.set(n.line, cur);
+      });
+      if (!byLine.size) return;
+      const firstLine = Math.min(...byLine.keys());
+      byLine.forEach((b, line) => {
+        const box = lineBoxes[line];
+        const rect = document.createElementNS(NS, 'rect');
+        rect.setAttribute('class', 'loop-region');
+        rect.setAttribute('x', b.x1 - 6); rect.setAttribute('y', box.y1);
+        rect.setAttribute('width', b.x2 - b.x1 + 12); rect.setAttribute('height', box.y2 - box.y1);
+        rect.setAttribute('rx', 8);
+        svg.insertBefore(rect, svg.firstChild);
+        if (line === firstLine) {
+          const t = document.createElementNS(NS, 'text');
+          t.setAttribute('class', 'loop-region loop-label');
+          t.setAttribute('x', b.x1 - 2); t.setAttribute('y', box.y1 + 13);
+          t.textContent = label;
+          svg.appendChild(t);
+        }
+      });
     });
   }
   let prevLoop = null;
   function setLoopPoint(which, idx) {
+    clearZones();   // v28: a manual loop and a preset zone never both apply
     if (which === 'start') {
       // choosing the start always begins a new selection and goes straight into "pick the end" mode
       if (state.loopB !== null) prevLoop = [state.loopA, state.loopB];   // so Esc can put it back
@@ -1381,7 +1499,9 @@
     const nm = (i) => `${spelledName(writtenSpell(seq[i]))} (note ${i + 1})`;
     const range = loopRange();
     const dirTxt = { fwd: '', rev: ' · reversed', pingpong: ' · back & forth (up & down)' }[state.direction];
-    if (range) r.textContent = `Looping ${nm(range[0])} → ${nm(range[1])} · ${range[1] - range[0] + 1} notes${dirTxt}`;
+    const zn = !manualRange() ? zonesNow() : [];
+    if (zn.length) r.textContent = 'Looping ' + zn.map((z) => `${z.label} (${spelledName(writtenSpell(seq[z.r[0]]))}–${spelledName(writtenSpell(seq[z.r[1]]))})`).join(', then ') + ', up and down';
+    else if (range) r.textContent = `Looping ${nm(range[0])} → ${nm(range[1])} · ${range[1] - range[0] + 1} notes${dirTxt}`;
     else if (state.loopA !== null) r.textContent = `Loop start: ${nm(state.loopA)} – now click the last note`;
     else r.textContent = state.loopMode === 'whole' ? 'Looping the whole exercise'
       : state.loopMode === 'cont' ? `Continuous loop · ${seq.length} notes` : 'No section loop set';
@@ -1716,6 +1836,10 @@
 
   // Pitch iterator: walks the exercise (or the section loop) forwards, backwards or up-and-down.
   function makeIterator(seq, once = false) {
+    const base = makeBaseIterator(seq, once), zit = makeZoneIterator(once);
+    return () => { const Z = zoneRangesFor(seq); return Z.length ? zit(Z) : base(); };
+  }
+  function makeBaseIterator(seq, once = false) {
     let pos = null, step = 1, prev = null, ended = false;
     const bounds = () => {
       if (once) return { a: 0, b: seq.length - 1, loop: false };    // play-through-keys: one pass per key
@@ -2888,7 +3012,9 @@
   $('finishRoot').addEventListener('change', (e) => { state.finishRoot = e.target.checked; });
   $('loopStartBtn').addEventListener('click', () => { state.arm = state.arm === 'start' ? null : 'start'; updateArmButtons(); });
   $('loopEndBtn').addEventListener('click', () => { state.arm = state.arm === 'end' ? null : 'end'; updateArmButtons(); });
-  $('loopClearBtn').addEventListener('click', clearLoop);
+  $('loopClearBtn').addEventListener('click', () => { clearLoop(); clearZones(); updateLoopReadout(); drawLoopOverlay(); });
+  ZONES.forEach((z) => { const cb = $('zone_' + z.id); if (cb) cb.addEventListener('change', () => setZone(z.id, cb.checked)); });
+  updateZoneUI();
   seg('spellSeg', (v) => { state.spelling = v; refreshAll(); });
   seg('viewSeg', (v) => { state.view = v; drawStave(); });
   seg('midiSeg', (v) => { state.midiIs = v; });
@@ -5831,6 +5957,7 @@
     applyKeyValue, setScaleKind, syncModeButtons, setPlayLabel, syncPatternPick, patternOverlay, syncThru, thruKeyList, refreshAll, MODE_INFO, keyChoice, rootPcOf, tonicName, tonicLabel, LOW, HIGH, TRANSPOSE, tunerEnsure, tunerSample, startOnInfo, startOnInfoFor, startOnPc, fillStartOn, setStartDeg, scaleDegrees, scaleTitle, MAJOR_MODE_CYCLE, ALTER_FROM_MAJOR, alterList, alterSubtitle, degreeAlterations,
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
+    zoneSlices: () => zoneSlices(scaleSequence().all), zonesNow, setZone, zones: () => ({ ...state.zones }), makeIterator, loopRange,
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, memInfo, pruneBanks, pruneTones, smooth: () => SMOOTH, visualLag, audioContext: () => mainCtx.rawContext, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
   };
 })();
