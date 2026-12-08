@@ -3710,3 +3710,75 @@ body.sleeve-a3 .lp-sleeve .stave-head .loop-rail .pill { white-space: nowrap; }
 /* v28: the preset zone boxes get a row of their own under the loop buttons */
 body.sleeve-a3 .lp-sleeve.cover59 .c-loop { flex-wrap: wrap; row-gap: .1rem; }
 body.sleeve-a3 .lp-sleeve.cover59 .c-loop .pill { white-space: nowrap; }
+/* ===== v32: drop the square LP format; the sleeve fills its slot. The circle of fifths becomes a rail on the right. ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+body.sleeve-a3 .lp-sleeve { width: 100% !important; height: 100% !important; aspect-ratio: auto !important; }
+body.sleeve-a3 .lp-sleeve.cover59 > .c-head { display: contents !important; }
+body.sleeve-a3 .lp-sleeve.cover59 {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  align-content: stretch;
+}
+body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-top { grid-column: 1; grid-row: 1; }
+body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-hero { grid-column: 1; grid-row: 2; height: clamp(96px, 17.5vh, 190px) !important; padding: .5rem 1.2rem .4rem !important; }
+body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel {
+  grid-column: 2; grid-row: 1 / 6;
+  width: clamp(190px, 27vh, 300px) !important; height: auto !important; min-height: 0 !important;
+  align-self: stretch;
+}
+body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-tuner { grid-column: 1; grid-row: 3; }
+body.sleeve-a3 .lp-sleeve.cover59 > .c-controls { grid-column: 1; grid-row: 4; }
+body.sleeve-a3 .lp-sleeve.cover59 > .c-stave { grid-column: 1; grid-row: 5; }
+body.sleeve-a3 .lp-sleeve.cover59 > .keys-card { grid-column: 1 / -1; grid-row: 6; }
+
+/* banner lettering: one line, "TENOR SAX studio!", sized by the band height */
+body.sleeve-a3 .lp-sleeve.cover59 .c-hero .c-title { display: flex; flex-direction: row; align-items: flex-end; gap: .35em; height: 100%; }
+body.sleeve-a3 .lp-sleeve.cover59 .c-hero .c-word { flex-direction: row !important; align-items: baseline; gap: .22em; line-height: .82; }
+body.sleeve-a3 .lp-sleeve.cover59 .c-hero .c-word span { font-size: clamp(44px, 13.5vh, 150px) !important; line-height: .82; }
+body.sleeve-a3 .lp-sleeve.cover59 .c-hero .c-studio {
+  position: static !important; font-size: clamp(30px, 9vh, 100px) !important; line-height: .9; margin-bottom: .02em;
+}
+
+/* tuner: let the readouts give way so the "Chords in this key" button always stays inside */
+.cover59 .c-tuner > * { flex: 0 1 auto !important; }
+.cover59 .c-tuner .tn-meter { flex: 1 1 auto !important; width: auto !important; min-width: 7rem !important; }
+.cover59 .c-tuner .tn-msg { flex: 0 4 auto !important; width: auto !important; min-width: 0; }
+#tunerRibbon .key-chords-btn { flex: 0 0 auto !important; }
+
+/* collapsed banner: hide the photo band; the top strip and the wheel rail stay */
+body.banner-off.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-hero { display: none !important; }
+.cover59 .c-tuner .tn-concert:empty, .cover59 .c-tuner .tn-cents:empty { display: none !important; }
+/* v32: banner toggle button in the top strip */
+body.sleeve-a3 .c-top .banner-toggle {
+  flex: 0 0 auto; display: inline-flex; align-items: center; gap: .3rem; margin: 0 0 0 auto;
+  font: 700 .62rem/1 'News Cycle', var(--narrow); letter-spacing: .1em; text-transform: uppercase;
+  color: #1b1a17; background: transparent; border: 1.5px solid #1b1a17; border-radius: 0;
+  padding: .22rem .5rem; cursor: pointer; white-space: nowrap;
+}
+body.sleeve-a3 .c-top .banner-toggle .bt-ico { font-size: .8rem; line-height: 1; }
+body.sleeve-a3 .c-top .banner-toggle:hover, body.sleeve-a3 .c-top .banner-toggle:focus-visible { background: #1F7F86; border-color: #1F7F86; color: #fff; }
+body.sleeve-a3 .c-top .banner-toggle[aria-pressed="true"] { background: #C8352A; border-color: #C8352A; color: #fff; }
+body.sleeve-a3 .c-top .banner-toggle + .nightside-box { margin-left: 0; }
+/* v32: tuner off, the message gets the room the empty readouts leave; tuner on, the note and concert readouts keep their size */
+.cover59 .c-tuner .tn-toggle { flex: 0 0 auto !important; }
+.cover59 .c-tuner .tn-msg { flex: 1 1 auto !important; }
+.cover59 .c-tuner:has(> .tn-concert:empty) .tn-msg { min-width: min(15rem, 40%) !important; }
+.cover59 .c-tuner .tn-meter { flex: 0 3 auto !important; min-width: 5rem !important; }
+/* v32: "Chords in this key" sits at the foot of the wheel rail, so the tuner bar has room for all its readouts */
+.key-wheel > .key-chords-btn {
+  margin: 6px 0 0 !important; align-self: center; max-width: calc(100% - 12px);
+}
+body.sleeve-a3[data-mode="longtones"] .key-wheel > .key-chords-btn { display: none; }
+.cover59 .c-tuner .tn-meter { flex: 1 1 14rem !important; width: 14rem !important; min-width: 6rem !important; max-width: 22rem; }
+.cover59 .c-tuner .tn-msg { flex: 0 1 auto !important; }
+.key-wheel > .key-chords-btn {
+  flex: 0 0 auto; font: 700 .62rem/1 'News Cycle', var(--narrow), sans-serif; letter-spacing: .08em; text-transform: uppercase;
+  color: #fff; background: #1F7F86; border: 0; border-radius: 999px; padding: .34rem .75rem; cursor: pointer; white-space: nowrap;
+}
+.key-wheel > .key-chords-btn:hover, .key-wheel > .key-chords-btn:focus-visible { background: #C8352A; }
+}
+/* v32: the new layout only applies to wide windows; on narrow windows keep the v31 layout and hide the banner toggle */
+@media (max-width: 860px), (max-height: 539px) {
+  body.sleeve-a3 .c-top .banner-toggle { display: none !important; }
+}

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=31">
-<link rel="stylesheet" href="style.css?v=31">
+<link rel="stylesheet" href="fonts.css?v=32">
+<link rel="stylesheet" href="style.css?v=32">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -393,6 +393,45 @@
     </section>
   </aside>
 
+<script>
+  // v32: on wide windows "Chords in this key" moves to the foot of the circle-of-fifths rail (frees the tuner bar);
+  // on narrow windows it stays where it was, at the end of the tuner bar.
+  (function () {
+    var mq = window.matchMedia('(min-width: 861px) and (min-height: 540px)');
+    function place() {
+      var btn = document.getElementById('keyChordsBtn'), wheel = document.getElementById('keyWheel'), tuner = document.getElementById('tunerRibbon');
+      if (!btn || !wheel || !tuner) return;
+      if (mq.matches) { if (btn.parentElement !== wheel) wheel.appendChild(btn); }
+      else if (btn.parentElement !== tuner) tuner.appendChild(btn);
+    }
+    document.addEventListener('DOMContentLoaded', place);
+    if (mq.addEventListener) mq.addEventListener('change', place); else if (mq.addListener) mq.addListener(place);
+    window.addEventListener('resize', place);
+  })();
+  // v32: banner show/hide (full-screen practice area), remembered in localStorage
+  (function () {
+    var KEY = 'saxStudio.banner', b = document.body;
+    function set(off, save) {
+      b.classList.toggle('banner-off', off);
+      var btn = document.getElementById('bannerToggle');
+      if (btn) {
+        btn.setAttribute('aria-pressed', off ? 'true' : 'false');
+        btn.title = off ? 'Show the banner again' : 'Hide the banner so the practice area gets the space (the circle of fifths stays on the right)';
+        btn.querySelector('.bt-ico').textContent = off ? '⤡' : '⤢';
+        btn.querySelector('.bt-label').textContent = off ? 'Show banner' : 'Full screen';
+      }
+      if (save) { try { localStorage.setItem(KEY, off ? 'off' : 'on'); } catch (e) {} }
+      window.dispatchEvent(new Event('resize'));
+    }
+    var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    set(saved === 'off', false);
+    document.addEventListener('DOMContentLoaded', function () {
+      set(b.classList.contains('banner-off'), false);
+      var btn = document.getElementById('bannerToggle');
+      if (btn) btn.addEventListener('click', function () { set(!b.classList.contains('banner-off'), true); btn.blur(); });
+    });
+  })();
+</script>
 <div class="sleeve-slot">
 <div class="lp-sleeve cover59">
   <button type="button" id="sideToggle" class="side-tab" aria-controls="selectCol" aria-expanded="true" title="Hide the side panel"><span class="side-tab-arrow" aria-hidden="true">‹</span><span class="side-tab-label">Panel</span></button>
@@ -404,6 +443,7 @@
       <div id="status" class="status loading" role="status">Loading sax samples…</div>
       <button type="button" id="audioState" class="audio-state off" title="Audio engine state – click to enable sound and play a test tone">🔇 Sound: off</button>
     </div>
+    <button type="button" id="bannerToggle" class="banner-toggle" aria-pressed="false" title="Hide the banner so the practice area gets the space (the circle of fifths stays on the right)"><span class="bt-ico" aria-hidden="true">⤢</span><span class="bt-label">Full screen</span></button>
     <div class="nightside-box">
       <span class="nightside-name">Nightside</span>
       <span class="nightside-prod">Jazz Learning Records</span>
@@ -440,6 +480,7 @@
     </div>
     <span class="tn-cents" id="tunerCents" title="Cents sharp (+) or flat (−); 100 cents is a semitone"></span>
     <span class="tn-msg" id="tunerMsg" role="status">Off · tick the box to tune up (uses your microphone)</span>
+
     <button type="button" class="key-chords-btn" id="keyChordsBtn" title="The seven chords that belong to the key you have chosen, written for tenor">Chords in this key</button>
   </div>
   </div>
@@ -643,7 +684,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=31"></script>
+<script src="../smooth.js?v=32"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -731,9 +772,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=31"></script>
-<script src="scale-playlist.js?v=31"></script>
-<script src="longtones.js?v=31"></script>
+<script src="app.js?v=32"></script>
+<script src="scale-playlist.js?v=32"></script>
+<script src="longtones.js?v=32"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -816,8 +857,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=31"></script>
-<script src="bridge.js?v=31"></script>
+<script src="help.js?v=32"></script>
+<script src="bridge.js?v=32"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
@@ -1270,15 +1311,22 @@ window.__helpSteps = [
     if (col && col.offsetParent !== null && heroEl) {
       var topH = topEl ? topEl.getBoundingClientRect().height : 0;
       var heroH = heroEl.getBoundingClientRect().height;
+      // v32: the wheel is a rail down the right of the sleeve (the header is display: contents), so size it from the rail
+      var availW;
+      if (getComputedStyle(head).display === 'contents') {
+        var cr = col.getBoundingClientRect();
+        topH = cr.height; heroH = 0;
+        availW = cr.width - 16;
+      }
       var footH = (foot && getComputedStyle(foot).display !== 'none') ? foot.getBoundingClientRect().height : 0;
       var capH = (cap && !cap.hidden && getComputedStyle(cap).display !== 'none') ? cap.getBoundingClientRect().height : 0;
       var margin = 10;
       var availH = topH + heroH - footH - capH - margin * 2;
-      var sizeCol = Math.floor(availH);
+      var sizeCol = Math.floor(typeof availW === 'number' ? Math.min(availH, availW) : availH);
       if (sizeCol >= 48) {
         ring.style.setProperty('width', sizeCol + 'px', 'important');
         ring.style.setProperty('height', sizeCol + 'px', 'important');
-        if (head) head.style.setProperty('--wheel-col', (sizeCol + 16) + 'px');
+        if (head && getComputedStyle(head).display !== 'contents') head.style.setProperty('--wheel-col', (sizeCol + 16) + 'px');
       }
     }
     var r = ring.getBoundingClientRect(); if (!r.width) return;
