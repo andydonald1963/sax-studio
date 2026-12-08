@@ -1175,7 +1175,7 @@
       else setDir(g, want, { force: true });
     }
     else if (act === 'kplay' && g.kind !== 'longtones' && ki >= 0) playOneKey(g, g.keys[ki]);
-    else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) { if (P.on) jumpTo(gi, ki); else { applyKeyItem(g, g.keys[ki]); cursor = qIndex(gi, ki); render(); } }
+    else if (act === 'pick' && g.kind !== 'longtones' && ki >= 0) chooseRow(g, ki);   // v34
     else if (act === 'gpick' && g.kind !== 'longtones') { if (!P.on) { applyKeyItem(g, tickedKeys(g)[0] || g.keys[0]); render(); } }
     else if (act === 'lpick' && window.__lt) { if (!P.on) window.__lt.openFromList(g); }
     else if (act === 'up' && ki > 0) moveChild(g, ki, ki - 1);
@@ -1197,6 +1197,8 @@
       g.tempo = Math.max(40, Math.min(240, Math.round(+e.target.value || g.tempo)));
       e.target.value = g.tempo;
       // v31: the group's tempo box and the Practise tab tempo are one tempo
+      // v34: a tempo typed for this group is the newest tempo, so it also replaces any tempo set just for a key
+      if (g.kind !== 'longtones') listTempoTo(g, g.tempo);
       if (gi === activeIndex() && g.kind !== 'longtones') S.setTempo(g.tempo, { fromList: true });
     }
     else if (a === 'greps') { g.reps = Math.max(1, Math.min(8, +e.target.value || 1)); g.keys.forEach((k) => { k.reps = g.reps; }); }
@@ -1206,32 +1208,45 @@
     else if (a === 'ktempo' && ki >= 0) {
       const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v)));
       // v31: a tempo just for this key becomes the tempo on the Practise tab when that key is the one on show
-      if (gi === activeIndex() && ki === shownIdx(g)) S.setTempo(g.keys[ki].tempo != null ? g.keys[ki].tempo : g.tempo, { fromList: true });
+      // v34: whichever tempo box was changed last wins: a tempo typed for any key becomes the one tempo everywhere
+      if (gi === activeIndex() && g.kind !== 'longtones') { const t = g.keys[ki].tempo != null ? g.keys[ki].tempo : g.tempo; listTempoTo(g, t); S.setTempo(t, { fromList: true }); }
     }
     if (a === 'on' || a === 'gon') g.on = kids(g).some((x) => x.on);   // v27: a group with any ticked row is on, so one tick alone plays
     save();
     if (a === 'on' || a === 'gon' || a === 'kreps' || a === 'greps') queueChanged();
     else render();
-    if (a === 'on' && ki >= 0) showTicked(g, ki, e.target.checked);
+    if (a === 'on' && ki >= 0) {
+      // v34: while the list plays, ticking a row moves playback on to it at the next barline; unticking the row that
+      // is playing moves on to the next ticked row, or stops at the next barline if none are left.
+      if (g.kind !== 'longtones' && listPlaying()) liveTick(g, ki, e.target.checked);
+      else showTicked(g, ki, e.target.checked);
+    }
     // restore mixed checkboxes after render
     requestAnimationFrame(markMixed);
   });
-  // v31: the tempo on the Practise tab changed (slider or Tap tempo): the active group's tempo box follows, and so
-  // does a tempo set just for the key on show, which would otherwise win when Play starts.
-  document.addEventListener('sax:tempo', (e) => {
-    const t = e.detail && e.detail.tempo; if (!(t >= 40 && t <= 240)) return;
-    const g = items[activeIndex()]; if (!g || g.kind === 'longtones') return;
+  // v34: one tempo. Write t into a group's tempo and into every tempo set just for one of its keys, so no row can
+  // bring back an older tempo when Play starts. Only the tempo boxes are redrawn (no redraw of the list, so nothing
+  // jumps while the slider moves).
+  function listTempoTo(g, t) {
+    if (!g || g.kind === 'longtones' || !(t >= 40 && t <= 240)) return;
     let changed = false;
     if (g.tempo !== t) { g.tempo = t; changed = true; }
-    const di = shownIdx(g);
-    if (di >= 0 && g.keys[di].tempo != null && g.keys[di].tempo !== t) { g.keys[di].tempo = t; changed = true; }
+    (g.keys || []).forEach((k) => { if (k && k.tempo != null && k.tempo !== t) { k.tempo = t; changed = true; } });
     if (changed) save();
-    // only the tempo boxes are updated (no redraw of the list, so nothing jumps while the slider moves)
-    const ai = activeIndex();
-    list.querySelectorAll('input[data-a="gtempo"]').forEach((el) => { if (giOf(el) === ai && +el.value !== g.tempo) el.value = g.tempo; });
-    if (di >= 0 && g.keys[di].tempo != null) list.querySelectorAll('li.spl-k input[data-a="ktempo"]').forEach((el) => {
-      if (giOf(el) === ai && kiOf(el) === di && +el.value !== g.keys[di].tempo) el.value = g.keys[di].tempo;
+    const gi = items.indexOf(g);
+    if (!list) return;
+    list.querySelectorAll('input[data-a="gtempo"]').forEach((el) => { if (giOf(el) === gi && +el.value !== t) el.value = t; });
+    list.querySelectorAll('li.spl-k input[data-a="ktempo"]').forEach((el) => {
+      const ki = kiOf(el);
+      if (giOf(el) === gi && g.keys[ki] && g.keys[ki].tempo != null && +el.value !== t) el.value = t;
     });
+  }
+  // v31: the tempo on the Practise tab changed (slider or Tap tempo): the active group's tempo box follows, and so
+  // does a tempo set just for the key on show, which would otherwise win when Play starts.
+  // v34: every key's own tempo in the active group follows too (a ticked key that was not on show kept its old one).
+  document.addEventListener('sax:tempo', (e) => {
+    const t = e.detail && e.detail.tempo; if (!(t >= 40 && t <= 240)) return;
+    listTempoTo(items[activeIndex()], t);
   });
   function kids(g) { return g.kind === 'longtones' ? g.notes : g.keys; }
   function markMixed() {
@@ -1363,8 +1378,9 @@
       if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
       // v31: one tempo. A row with its own tempo box still sets it; otherwise the tempo on the Practise tab (the
       // slider or Tap tempo) is kept, and the group's tempo box follows it, so Play never resets the tempo.
-      if (k && k.tempo != null) S.setTempo(k.tempo, { fromList: true });
-      else if (g.kind !== 'longtones' && g.tempo !== st.tempo) { g.tempo = st.tempo; save(); render(); }
+      // v34: the tempo on the Practise tab is the one tempo. A row's own tempo only differs if it was saved before
+      // v34; it is brought into line rather than pushed onto the slider.
+      if (g && g.kind !== 'longtones') listTempoTo(g, st.tempo);
       // Keep Repeat Continuous / Whole exercise on the ticked key. Only force Off when
       // the playlist will walk from one key to the next (Repeat: Off).
       if (P.on) {
@@ -1408,11 +1424,62 @@
     if (queue().length) { play(); return true; }
     return false;
   }
+  // v34: the row chosen in the play list (clicked, ticked or its ▶) is the key that plays.
+  const refOf = (g, k) => ({ id: k.id, ki: g.keys.indexOf(k), rowKey: k.key, value: g.modesOf ? (g.start || 'major:0:0') : k.key });
+  function setCur(g, k) {
+    P.curId = k ? k.id : null; P.curKi = k ? g.keys.indexOf(k) : null; P.curValue = k ? k.key : null;
+    const qi = queue().findIndex((x) => x.k === k); if (qi >= 0) P.qi = qi;
+  }
+  function listPlaying() { return !!((P.on || P.listRun) && S.isPlaying()); }
+  // While the list plays: the chosen row starts at the next barline (or when the pattern ends), on the beat grid.
+  function queueRow(g, k) {
+    invalidatePlaySegs();
+    if (S.jumpToSeg) S.jumpToSeg(refOf(g, k));
+  }
+  function chooseRow(g, ki) {
+    const k = g && g.keys ? g.keys[ki] : null; if (!k) return;
+    if (listPlaying()) {
+      if (!k.on) { k.on = true; g.on = true; save(); invalidatePlaySegs(); }
+      queueRow(g, k);
+      render();
+      return;
+    }
+    if (!k.on && queue().length) { k.on = true; g.on = true; save(); }   // v34: the chosen row is one that plays
+    applyKeyItem(g, k); cursor = qIndex(items.indexOf(g), ki); render();
+  }
+  function liveTick(g, ki, on) {
+    const k = g.keys[ki]; if (!k) return;
+    invalidatePlaySegs();
+    if (on) { queueRow(g, k); return; }
+    const cur = currentRow();
+    if (!cur || cur.k !== k) return;            // another row was unticked: the list carries on
+    const n = nextTickedAfter(k.key, k.id, ki);
+    const t = queue();
+    if (n && n.k && t.some((x) => x.k === n.k)) queueRow(g, n.k);
+    else if (t.length) queueRow(g, t[0].k);      // wrapping list (Continuous / Whole)
+    else if (S.stopAtBar) S.stopAtBar();
+  }
   function playOneKey(g, k) {
+    if (listPlaying()) {
+      // v34: while the list plays, the row's ▶ moves the list on to that key instead of dropping out of the list
+      if (!k.on) { k.on = true; g.on = true; save(); invalidatePlaySegs(); }
+      queueRow(g, k); render();
+      return;
+    }
     if (P.on) { stopList('Stopped'); }
     if (S.isPlaying()) { S.stopPlayback(); return; }
+    if (!k.on) { k.on = true; g.on = true; save(); }   // v34: the row whose ▶ was pressed is one that plays
     applyKeyItem(g, k);
     cursor = qIndex(items.indexOf(g), g.keys.indexOf(k)); render();
+    if (k.on && queue().length) {
+      // v34: the row's ▶ plays it as part of the list, from that row, so choosing another row later can move on to it
+      P.saved = { loopMode: st.loopMode, thruKeys: st.thruKeys, thruDir: st.thruDir, countIn: st.countIn, loopA: st.loopA, loopB: st.loopB };
+      P.on = true; P.listRun = true; P.rep = 0;
+      setCur(g, k);
+      invalidatePlaySegs();
+      $('splPlay').textContent = '■ Stop'; $('splPlay').classList.add('on');
+      if (S.setPlayLabel) S.setPlayLabel();
+    }
     S.startPlayback();
   }
   function play() {
@@ -1462,7 +1529,10 @@
   }
   function step(dir) {
     const t = queue(); if (!t.length) return null;
-    const from = P.on ? P.qi : startQi(t);
+    // v34: while the list plays, count from the row being played (a row chosen in the list may have moved it)
+    const now = P.on ? currentRow() : null;
+    const ni = now && now.k ? t.findIndex((x) => x.k === now.k) : -1;
+    const from = P.on ? (ni >= 0 ? ni : P.qi) : startQi(t);
     if (dir > 0) { const n = t.findIndex((_, i) => i > from); return n >= 0 ? n : (loopList ? 0 : null); }
     let p = -1; t.forEach((_, i) => { if (i < from) p = i; }); return p >= 0 ? p : (loopList ? t.length - 1 : null);
   }
@@ -1471,6 +1541,8 @@
   function nextPrev(dir) {
     const t = queue(); if (!t.length) return;
     let i = step(dir); if (i === null) i = dir > 0 ? 0 : t.length - 1;
+    // v34: while the list plays, Next / Previous move on to that key at the next barline, on the beat grid
+    if (listPlaying() && t[i] && t[i].type === 'key') { queueRow(t[i].g, t[i].k); render(); return; }
     if (P.on) jump(i); else { cursor = i; const it = t[i]; if (it && it.type === 'key') applyKeyItem(it.g, it.k); render(); }
   }
   function maybeReshuffleOnLoop(from, to) {
@@ -1614,6 +1686,8 @@
       const g = items[activeIndex()];
       if (g && g.kind !== 'longtones') { const di = shownIdx(g); const t = di >= 0 && g.keys[di].tempo != null ? g.keys[di].tempo : g.tempo; if (t >= 40 && t <= 240) S.setTempo(t, { fromList: true }); }
     }
+    // v34: a saved Practise-tab tempo is the one tempo: play-list tempo boxes saved with another value follow it
+    items.forEach((g) => { if (g && g.kind !== 'longtones') listTempoTo(g, st.tempo); });
   } catch (e) { /* storage blocked */ }
   if (st.mode === 'scales' && st.key) syncChosenList();
   setTimeout(() => { const g = items[activeIndex()]; if (g) showTicked(g, -1, false); }, 500);   // v27: a saved list whose key on show is unticked opens on its first ticked row

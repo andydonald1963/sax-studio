@@ -2032,6 +2032,11 @@
     };
     if (segs && segs[segI]) seq = segs[segI].seq;
     if (segs && segs[segI] && segs[segI].reps) passLeft = Math.max(1, segs[segI].reps) - 1;
+    // v34: the row being played, kept by identity. The live list can change under the run (a row is unticked), and
+    // then an index alone would point at a different row.
+    let curSeg = (segs && segs[segI]) ? segs[segI] : null;
+    let queuedJump = null;   // v34: a row chosen in the play list; played from the next barline
+    let queuedStop = false;  // v34: every row unticked while playing; stop at the next barline
     let next = peekable(makeIterator(seq, !!segs));
     let lastMidi = seq && seq.length ? seq[seq.length - 1] : null;
     const holdingNow = () => {
@@ -2045,7 +2050,26 @@
     };
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
     let rootPc = scale ? rootPcOf(segs && segs[segI] ? segs[segI].key : state.key) : null;
-    const curRef = () => (segs && segs[segI]) ? segs[segI] : null;
+    const curRef = () => curSeg || ((segs && segs[segI]) ? segs[segI] : null);
+    // v34: a chosen row is due and this is a clean point (a barline, or the end of the pattern): switch to it now.
+    const takeJump = (time) => {
+      if (queuedStop) { queuedStop = false; queuedJump = null; done = true; return false; }
+      if (!queuedJump) return false;
+      const q = queuedJump; queuedJump = null;
+      const list = pull();
+      const qi = list && list.length ? segIndex(list, q) : -1;
+      if (qi < 0) return false;          // the chosen row is no longer ticked: carry on as before
+      const same = sameSeg(curRef(), list[qi]);
+      segI = qi; nextI = null; waitUntil = null;
+      curSeg = list[qi];
+      seq = curSeg.seq; next = peekable(makeIterator(seq, true));
+      passLeft = curSeg.reps ? Math.max(1, curSeg.reps) - 1 : 0;
+      rootPc = scale ? rootPcOf(curSeg.key) : null;
+      if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: curSeg.label, jump: true }]);
+      if (draw && !same) { const sg = curSeg; Tone.getDraw().schedule(() => showPlayKey(sg), time); }
+      else if (draw && window.__spl && window.__spl.onPlayKey) { const sg = curSeg; Tone.getDraw().schedule(() => window.__spl.onPlayKey(sg), time); }
+      return true;
+    };
     const nextAfter = (list, wrap) => {
       if (!list || !list.length) return null;
       const cur = curRef();
@@ -2113,6 +2137,7 @@
       const same = sameSeg(curRef(), segs && nextI != null ? segs[nextI] : null);
       segI = nextI; nextI = null; waitUntil = null;
       if (!segs || !segs[segI]) { done = true; return; }
+      curSeg = segs[segI];   // v34
       seq = segs[segI].seq; next = peekable(makeIterator(seq, true));
       rootPc = rootPcOf(segs[segI].key);
       if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: segs[segI].label }]);
@@ -2147,6 +2172,14 @@
       if (draw) Tone.getDraw().schedule(() => flashBeat(e % 4 === 0, (e % 4) + 1), time);
       const [rk, R] = rhythmOf();
       const span = R.span || 1, cp = e % span;            // two-beat cells: which half of the cell this beat is
+      // v34: switch to a row chosen in the play list at the next barline (on the beat grid, so timing is unchanged).
+      // A pause between keys is cut short by it.
+      if ((queuedJump || queuedStop) && !pendingRep && e % 4 === 0) takeJump(time);
+      if (done) {
+        lp.stop();
+        if (draw) Tone.getDraw().schedule(() => { naturalEnd = true; stopPlayback(); }, time);
+        return;
+      }
       if (waitUntil !== null) { if (e < waitUntil || pendingRep) return; advance(time); }
       const slots = cellSlots(R);
       for (let j = 0; j < slots.length; j++) {
@@ -2167,6 +2200,7 @@
               idx = next.next();
             }
           }
+          if (idx === null && (queuedJump || queuedStop)) { takeJump(time); if (done) break; idx = next.next(); }   // v34: end of the pattern is a clean point
           if (idx === null && moreSegs()) {
             // this key is finished: the next pass starts on the very next beat when the join is seamless
             const atBar = e % 4 === 0 && cp === 0 && j === 0;
@@ -2207,6 +2241,10 @@
         }
       }
     }, '4n');
+    // v34: the play list asks for another row; it starts at the next barline or when this pattern ends
+    lp.queueSegJump = (ref) => { queuedJump = ref || null; queuedStop = false; };
+    lp.queueStop = () => { queuedStop = true; queuedJump = null; };
+    lp.currentSeg = () => curRef();
     return lp;
   }
 
@@ -6065,6 +6103,8 @@
     seqSecs: () => { try { return scaleSequence().all.length; } catch (e) { return 0; } },
     scaleSequence, endingSequence, stepsToNearestRoot, shouldHoldLast, applyHoldLast, vfBeats, segIndex, sameSeg, setPattern, alterList, concertKey, PATTERNS, RHYTHMS, exSpelling, keyLabel, writtenSpell, concertSpell, spelledName, sigText,
     zoneSlices: () => zoneSlices(scaleSequence().all), zonesNow, setZone, zones: () => ({ ...state.zones }), makeIterator, loopRange,
-    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, memInfo, pruneBanks, pruneTones, smooth: () => SMOOTH, visualLag, audioContext: () => mainCtx.rawContext, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, clearLoop, loopRange, scaleSpelling,
+    staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, memInfo, pruneBanks, pruneTones, smooth: () => SMOOTH, visualLag, audioContext: () => mainCtx.rawContext, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, jumpToSeg: (ref) => !!(loop && loop.queueSegJump && (loop.queueSegJump(ref), true)),   // v34
+    stopAtBar: () => !!(loop && loop.queueStop && (loop.queueStop(), true)),   // v34
+    clearLoop, loopRange, scaleSpelling,
   };
 })();
