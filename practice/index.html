@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=35">
-<link rel="stylesheet" href="style.css?v=35">
+<link rel="stylesheet" href="fonts.css?v=36">
+<link rel="stylesheet" href="style.css?v=36">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -589,6 +589,11 @@
         <label class="switch sleeve-metro"><input type="checkbox" id="metroOn" title="Play a click on every beat while the music plays"> <span>Metronome</span></label></span>
       <div class="ctl chip scale-only tools-scale" hidden>
         <label class="switch" title="Lean on the off-beats (the &quot;and&quot; of each beat)"><input type="checkbox" id="accents" title="Lean on the off-beats (the &quot;and&quot; of each beat)"> <span>Accent off-beats</span></label>
+        <div class="beat-accents" id="beatAccents" role="group" aria-label="Beat accents" title="Choose which beats and off-beats to lean on. Accents are heard in the click and in the sax line, and marked on the stave.">
+          
+          <span class="ba-grid" id="beatAccentGrid"></span>
+          <select class="mini ba-presets" id="beatAccentPresets" aria-label="Accent presets" title="Accent presets: None, Backbeat (2 &amp; 4), Off-beats, Downbeat (1), Charleston (1 and the &quot;and&quot; of 2)"></select>
+        </div>
       </div>
       <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="startRootCtl" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"><input type="checkbox" id="startRoot" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"> <span>Start on root note</span></label></div>
       <div class="ctl pattern-bar" id="patternBar"><label for="patternPick" class="pb-k" title="Choose how the scale is played. The stave keeps showing the plain scale; the pattern is drawn on it.">Pattern</label>
@@ -728,7 +733,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=35"></script>
+<script src="../smooth.js?v=36"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -816,9 +821,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=35"></script>
-<script src="scale-playlist.js?v=35"></script>
-<script src="longtones.js?v=35"></script>
+<script src="app.js?v=36"></script>
+<script src="scale-playlist.js?v=36"></script>
+<script src="longtones.js?v=36"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -901,8 +906,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=35"></script>
-<script src="bridge.js?v=35"></script>
+<script src="help.js?v=36"></script>
+<script src="bridge.js?v=36"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

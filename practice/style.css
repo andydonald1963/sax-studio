@@ -3795,3 +3795,21 @@ body.sleeve-a3[data-mode="longtones"] .key-wheel > .key-chords-btn { display: no
   body.sleeve-a3 .c-top .banner-toggle { white-space: nowrap !important; flex: 0 0 auto !important; }
   body.sleeve-a3 .c-top .banner-toggle .bt-label { white-space: nowrap; }
 }
+
+/* ===== v36: beat accent picker (the old "Accent off-beats" tick is kept, hidden, and synced) ===== */
+#accents, label.switch:has(> #accents) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; opacity: 0 !important; pointer-events: none !important; }
+.beat-accents { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: nowrap; white-space: nowrap; }
+.beat-accents .ba-grid, .beat-accents .ba-presets { display: inline-flex; gap: 2px; }
+.beat-accents button { font: inherit; font-size: .74rem; line-height: 1; padding: 3px 5px; min-width: 20px; border: 1px solid rgba(0,0,0,.35); border-radius: 4px; background: #f4efe2; color: #1d1a16; cursor: pointer; }
+.beat-accents .ba-grid button.ba-and { min-width: 18px; font-style: italic; opacity: .9; }
+.beat-accents button[aria-pressed="true"] { background: #C8352A; border-color: #C8352A; color: #fff; opacity: 1; }
+.beat-accents select.ba-presets { font-size: .72rem; padding: 1px 2px; max-width: 8.2rem; margin-left: .15rem; }
+.beat-accents { gap: .25rem; }
+.beat-accents .ba-grid { gap: 1px; }
+.beat-accents button { padding: 3px 4px; min-width: 18px; }
+/* v36: the empty pattern note (straight scale) took a whole line under the Pattern menu and made that block 338 px wide;
+   collapsing it lets the beat accent picker sit on the same line. With a pattern chosen the note shows as before. */
+body.sleeve-a3 #patternBar .pb-note:empty { display: none; }
+.beat-accents button { padding: 3px 2px; min-width: 15px; }
+.beat-accents .ba-grid button.ba-and { min-width: 15px; }
+.beat-accents select.ba-presets { max-width: 6.6rem; }

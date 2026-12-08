@@ -947,6 +947,77 @@
     return R.cell.map((d) => { const o = { off, dur: d }; off += d; return o; });
   }
   const isAccent = (rk, beat, j) => (rk === 'crotchets' ? beat % 2 === 1 : j > 0);   // off-beats (2 & 4 for crotchets)
+  // v36: beat accents. Eight eighth-note places in a bar: 1 & 2 & 3 & 4 & (index 0..7).
+  const ACCENT_KEY = 'saxStudio.beatAccents';
+  const ACCENT_PLACES = ['1', '&', '2', '&', '3', '&', '4', '&'];
+  const ACCENT_PRESETS = [
+    ['none', 'None', []], ['backbeat', 'Backbeat 2 & 4', [2, 6]], ['offbeats', 'Off-beats', [1, 3, 5, 7]],
+    ['downbeat', 'Downbeat 1', [0]], ['charleston', 'Charleston', [0, 3]],
+  ];
+  const ACCENT_TIPS = { none: 'No accents', backbeat: 'Accent beats 2 and 4', offbeats: 'Accent the "and" of each beat', downbeat: 'Accent beat 1', charleston: 'Accent beat 1 and the "and" of 2' };
+  state.beatAccents = [false, false, false, false, false, false, false, false];
+  try {
+    const sv = JSON.parse(localStorage.getItem(ACCENT_KEY) || 'null');
+    if (Array.isArray(sv) && sv.length === 8) state.beatAccents = sv.map(Boolean);
+  } catch (e) { /* */ }
+  const accentAny = () => state.beatAccents.some(Boolean);
+  const sameAccents = (list) => state.beatAccents.every((v, i) => v === list.includes(i));
+  // which eighth-note place of the bar a position (in beats) falls on, or -1 for 16ths, triplets and other places
+  function accentPlace(posInBar) {
+    const x = ((posInBar % 4) + 4) % 4, k = Math.round(x * 2);
+    return Math.abs(x * 2 - k) < 0.04 ? k % 8 : -1;
+  }
+  const swungRhythm = () => !!(rhythmOf()[1] && rhythmOf()[1].swing);
+  // a sax note: posInCell is its offset in beats from the start of its rhythm cell (after swing), cellStart its bar position
+  function saxAccentAt(posInCell, cellStart, j) {
+    if (swungRhythm() && j % 2 === 1) return accentPlace(cellStart + Math.floor(posInCell + 1e-9) + 0.5);   // swung "and"
+    return accentPlace(cellStart + posInCell);
+  }
+  function setBeatAccents(list, save = true) {
+    state.beatAccents = Array.from({ length: 8 }, (_, i) => list.includes(i));
+    state.accents = accentAny();
+    const cb = $('accents'); if (cb) cb.checked = sameAccents([1, 3, 5, 7]);
+    if (save) { try { localStorage.setItem(ACCENT_KEY, JSON.stringify(state.beatAccents)); } catch (e) { /* */ } }
+    syncBeatAccentUi();
+    drawStave();
+  }
+  function syncBeatAccentUi() {
+    const grid = $('beatAccentGrid'); if (!grid) return;
+    [...grid.children].forEach((b, i) => b.setAttribute('aria-pressed', state.beatAccents[i] ? 'true' : 'false'));
+    const pr = ACCENT_PRESETS.find((x) => sameAccents(x[2]));
+    $('beatAccentPresets').value = pr ? pr[0] : 'custom';
+  }
+  function buildBeatAccentUi() {
+    const grid = $('beatAccentGrid'), pre = $('beatAccentPresets'); if (!grid || !pre) return;
+    ACCENT_PLACES.forEach((t, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.i = i;
+      if (i % 2) b.classList.add('ba-and');
+      const beat = Math.floor(i / 2) + 1;
+      b.title = i % 2 ? `Accent the "and" of ${beat}` : `Accent beat ${beat}`;
+      b.setAttribute('aria-label', b.title);
+      b.addEventListener('click', () => { const on = ACCENT_PLACES.map((_, k) => state.beatAccents[k]).map((v, k) => (k === i ? !v : v)); setBeatAccents(on.map((v, k) => (v ? k : -1)).filter((k) => k >= 0)); b.blur(); });
+      grid.appendChild(b);
+    });
+    ACCENT_PRESETS.forEach(([id, label]) => { const o = document.createElement('option'); o.value = id; o.textContent = label; o.title = ACCENT_TIPS[id]; pre.appendChild(o); });
+    const custom = document.createElement('option'); custom.value = 'custom'; custom.textContent = 'Custom'; custom.hidden = true; pre.appendChild(custom);
+    pre.addEventListener('change', () => { const pr = ACCENT_PRESETS.find((x) => x[0] === pre.value); if (pr) setBeatAccents(pr[2]); });
+    state.accents = accentAny();
+    const cb = $('accents'); if (cb) cb.checked = sameAccents([1, 3, 5, 7]);
+    syncBeatAccentUi();
+  }
+  // extra click on the "and" of this beat, when that "and" is an accent (and the click is playing)
+  // is this sax note on a chosen accent place? ev.start = position in beats from the start of the exercise
+  function noteAccent(rk, ev, j) {
+    const R = RHYTHMS[rk] || {};
+    if (R.swing && j % 2 === 1) { const pl = accentPlace(Math.floor(ev.start + 1e-6) + 0.5); return pl >= 0 && state.beatAccents[pl]; }
+    const pl = accentPlace(ev.start);
+    return pl >= 0 && state.beatAccents[pl];
+  }
+  function andClick(clickFn, time, e, spb, swing) {
+    if (!state.beatAccents[(e % 4) * 2 + 1]) return;
+    const off = swing ? state.swing / 100 : 0.5;
+    clickFn(time + off * spb, true);
+  }
   function displayEvents(seqAll, rkOverride) {
     const [rk, R] = rkOverride ? [rkOverride, RHYTHMS[rkOverride]] : rhythmOf();
     const n = R.cell.length, reps = R.repeat || 1, span = R.span || 1;
@@ -960,7 +1031,7 @@
         const hint = chromAuto && seqAll.dirs ? (seqAll.dirs[seqIndex] > 0 ? 'sharp' : 'flat') : undefined;
         const grace = rep === 0 && seqAll.grace ? seqAll.grace[seqIndex] : null;
         const sp = seqAll.spell ? seqAll.spell[seqIndex] : null;
-        evs.push({ seqIndex, rep, midi, ...e, hint, grace, sp, accent: state.accents && isAccent(rk, e.beat, e.j) });
+        evs.push({ seqIndex, rep, midi, ...e, hint, grace, sp, accent: state.accents && noteAccent(rk, e, e.j) });
       }
     });
     while (k % n) { evs.push({ rest: true, ...mk(k) }); k++; }
@@ -2164,9 +2235,10 @@
       if (state.metroOn) {
         const bi = e % 4;
         if (!state.twoFour || bi % 2 === 1) {
-          clickFn(time, !state.twoFour && bi === 0);
+          clickFn(time, accentAny() ? state.beatAccents[bi * 2] : (!state.twoFour && bi === 0));   // v36: chosen beat accents
           if (log) log.push({ kind: 'click', t: time, beat: e });
         }
+        if (accentAny()) andClick((t, a) => { clickFn(t, a); if (log) log.push({ kind: 'click', t, beat: e + (t - time) / spb, and: true }); }, time, e, spb, swungRhythm());
       }
       if (drum && state.drumsOn) drum(time, e, spb);
       if (draw) Tone.getDraw().schedule(() => flashBeat(e % 4 === 0, (e % 4) + 1), time);
@@ -2219,7 +2291,7 @@
         const remain = 4 - (((startBeat % 4) + 4) % 4);
         const d = (lastOfKey && remain > slots[j].dur + 1e-9 ? remain : slots[j].dur) * spb;
         const midi = seq[idx];
-        const vel = state.accents ? (isAccent(rk, e, j) ? 1 : 0.55) : 0.8;
+        const vel = state.accents ? (noteAccent(rk, { start: startBeat }, j) ? 1 : 0.55) : 0.8;
         // a grace note is crushed in just before the beat, so the main note still lands exactly on it
         const gr = rep === 0 && seq.grace ? seq.grace[idx] : null;
         if (gr !== null && gr !== undefined) { const gd = Math.min(0.06, d * 0.3); play(gr, gd, t - gd, vel * 0.7); if (log) log.push({ kind: 'grace', t: t - gd, beat: e - cp + slots[j].off, midi: gr, idx }); }
@@ -2464,7 +2536,8 @@
       if (state.tempo !== cur) { transport.bpm.setValueAtTime(state.tempo, time); cur = state.tempo; }
       const e = b++;
       const bpb = grooveOpts.drums ? DRUMS[state.drumStyle].bpb : 4, bi = e % bpb;
-      if (grooveOpts.click && (!state.twoFour || bi % 2 === 1)) clickOn(click, time, !state.twoFour && bi === 0);
+      if (grooveOpts.click && (!state.twoFour || bi % 2 === 1)) clickOn(click, time, accentAny() ? state.beatAccents[(bi % 4) * 2] : (!state.twoFour && bi === 0));
+      if (grooveOpts.click && accentAny()) andClick(clickOn.bind(null, click), time, e, 60 / state.tempo, swungRhythm());
       if (grooveOpts.drums) drumBeat(time, e, 60 / state.tempo, liveEmit);
       Tone.getDraw().schedule(() => flashBeat(bi === 0, bi + 1), time);
     }, '4n').start(0);
@@ -2638,7 +2711,7 @@
     refreshAll();
   });
   $('swing').addEventListener('input', (e) => { state.swing = +e.target.value; $('swingVal').textContent = `${state.swing}%`; if (rhythmOf()[0] === 'swing') drawStave(); });
-  $('accents').addEventListener('change', (e) => { state.accents = e.target.checked; drawStave(); });
+  $('accents').addEventListener('change', (e) => { setBeatAccents(e.target.checked ? [1, 3, 5, 7] : []); });   // v36: the old tick = the Off-beats preset
   // Play through keys: From = the selected key's number round the wheel; To sets how many keys (saved as a count,
   // so a fresh load still opens on C major and the range follows whatever key you pick).
   // v16: the From/To range is no longer in the page; which keys play comes from the ticks in the Playlist
@@ -3248,6 +3321,27 @@
         ['conga',1 / 3,.5],['conga',7 / 3,.5],['tumba',10 / 3,.6],['tumba',11 / 3,.6]] },
     funk:     { label: 'Funk (16th feel)', bpb: 4, len: 4, swing: false, comp: 'four',
       hits: [...eighths('hat', 4, .6, .4), ['kick',0,.9],['kick',.75,.6],['kick',2.5,.8],['kick',2.75,.5],['snare',1,.95],['snare',3,.95],['ghost',1.75,.25],['ghost',2.25,.2],['ghost',3.25,.25]] },
+    // v36: more funk grooves, all from the existing drum samples. 16ths are counted "1 e & a".
+    funkPUTP: { label: 'Funk: Pick Up the Pieces', bpb: 4, len: 4, swing: false, comp: 'four',
+      title: 'Average White Band style (Robbie McIntosh): closed 16th-note hi-hats with open hi-hats on the "and" of 2 and 3, backbeat snare on 2 and 4, kick on 1 and the "and" of 3 and 4',
+      hits: [...Array.from({ length: 16 }, (_, i) => { const pos = i / 4, open = Math.abs(pos - 1.5) < 1e-6 || Math.abs(pos - 2.5) < 1e-6;
+          return [open ? 'openhat' : 'hat', pos, open ? .7 : (i % 4 === 0 ? .6 : (i % 2 ? .32 : .45))]; }),
+        ['kick',0,.9], ['kick',2.5,.8], ['kick',3.5,.75], ['snare',1,.95], ['snare',3,.95]] },
+    funkMaceo: { label: 'Funk: Maceo / JB’s', bpb: 4, len: 4, swing: false, comp: 'four',
+      title: 'James Brown band style (Clyde Stubblefield and Jabo Starks, behind Maceo Parker): 16th-note hi-hats, open hi-hat on the "and" of 4, syncopated kick, backbeat snare and quiet ghost snare notes on 16ths',
+      hits: [...Array.from({ length: 16 }, (_, i) => { const pos = i / 4, open = Math.abs(pos - 3.5) < 1e-6;
+          return [open ? 'openhat' : 'hat', pos, open ? .7 : (i % 4 === 0 ? .58 : (i % 2 ? .3 : .42))]; }),
+        ['kick',0,.9], ['kick',1.75,.7], ['kick',2.5,.75], ['snare',1,.95], ['snare',3,.95],
+        ['ghost',.75,.2], ['ghost',1.75,.22], ['ghost',2.25,.2], ['ghost',2.75,.22]] },
+    funkCissy: { label: 'Funk: Cissy Strut', bpb: 4, len: 4, swing: false, comp: 'four',
+      title: 'The Meters style (Zigaboo Modeliste): loose New Orleans second-line feel, two-handed 16th-note hi-hats, kick on 1, 3 and the "e" of 3, snare on 2 and 4 with extra snare hits on beat 4',
+      hits: [['hat',0,.5],['hat',.25,.35],['hat',.5,.4],['hat',.75,.35], ['hat',1.25,.35],['hat',1.5,.4],['hat',1.75,.65],
+        ['hat',2,.5],['hat',2.25,.35],['hat',2.5,.4],['hat',2.75,.35], ['hat',3.25,.35],['openhat',3.5,.65],
+        ['kick',0,.9],['kick',2,.85],['kick',2.25,.6], ['snare',1,.95],['snare',3,.95],['ghost',3.5,.3],['snare',3.75,.6]] },
+    funkShuf16: { label: 'Funk: 16th shuffle', bpb: 4, len: 4, swing: false, shuffle16: true, comp: 'four',
+      title: 'Swung 16th-note funk (New Orleans and JB’s feel): the "e" and "a" of each beat are played late, backbeat snare, syncopated kick and quiet ghost notes',
+      hits: [...Array.from({ length: 16 }, (_, i) => ['hat', i / 4, i % 4 === 0 ? .6 : (i % 2 ? .3 : .42)]),
+        ['kick',0,.9], ['kick',1.75,.65], ['kick',2.5,.75], ['snare',1,.95], ['snare',3,.95], ['ghost',.75,.2], ['ghost',2.25,.2]] },
     rock:     { label: 'Rock', bpb: 4, len: 4, swing: false, comp: 'four',
       hits: [...eighths('hat', 4, .6, .45), ['kick',0,.9],['kick',2,.9],['kick',2.5,.7],['snare',1,1],['snare',3,1]] },
     brushes:  { label: 'Ballad brushes', bpb: 4, len: 4, swing: true, comp: 'sustain',
@@ -3352,11 +3446,13 @@
     if (dur) src.stop(t + dur); else src.onended = () => src.dispose();
   }
   // the drum hits that fall in beat e of the groove, at exact times inside the beat
+  // v36: swung 16ths: the "e" (x.25) moves to a third of the beat, the "a" (x.75) to five sixths
+  const shuffle16Pos = (pos) => { const f = pos - Math.floor(pos + 1e-9); if (Math.abs(f - 0.25) < 1e-6) return pos + 1 / 12; if (Math.abs(f - 0.75) < 1e-6) return pos + 1 / 12; return pos; };
   function drumBeat(time, e, spb, emit, style = state.drumStyle) {
     const D = DRUMS[style]; if (!D) return;
     const p = mod(e, D.len);
     D.hits.forEach(([inst, pos, vel]) => {
-      const at = swingPos(pos, D.swing);
+      const at = D.shuffle16 ? shuffle16Pos(pos) : swingPos(pos, D.swing);
       if (Math.floor(at + 1e-9) !== p) return;
       emit({ kind: 'drum', inst, t: time + (at - p) * spb, vel, beat: e + (at - p) });
     });
@@ -5394,7 +5490,8 @@
       const p = ls + mod(e, le - ls);
       if (e === 0 && draw) Tone.getDraw().schedule(() => { showCount(null); if (playState === 'counting') { playState = 'playing'; setPlayLabel(); } }, time);
       const bi = mod(p, bpb);
-      if (state.metroOn && (!state.twoFour || bi % 2 === 1)) out({ kind: 'click', t: time, accent: !state.twoFour && bi === 0, beat: e });
+      if (state.metroOn && (!state.twoFour || bi % 2 === 1)) out({ kind: 'click', t: time, accent: accentAny() && bpb === 4 ? state.beatAccents[bi * 2] : (!state.twoFour && bi === 0), beat: e });
+      if (state.metroOn && accentAny() && bpb === 4) andClick((t, a) => out({ kind: 'click', t, accent: a, beat: e + (t - time) / spb, and: true }), time, e, spb, false);
       if (state.drumsOn) drumBeat(time, p, spb, (ev) => out({ ...ev, beat: e + (ev.beat - p) }));
       if (draw) {
         const barI = sc.bars.findIndex((x) => p >= x.start && p < x.start + x.beats);
@@ -5603,7 +5700,7 @@
     schedulePrune();
   });
   (function fillHarmony() {
-    const add = (sel, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); };
+    const add = (sel, value, text) => { const o = document.createElement('option'); o.value = value; o.textContent = text; sel.appendChild(o); return o; };
     ROOT_NAMES.forEach((_, pc) => {
       const sp = chordRootSp(pc);
       add($('chordRoot'), pc, `${spName(sp)} (concert ${spName(toConcertSp(sp))})`);
@@ -5614,8 +5711,9 @@
     Object.entries(QUAL).forEach(([k, q]) => add($('chordQual'), k, `${q.label}${q.sym ? ' · C' + q.sym : ''}`));
     $('chordQual').value = state.chordQual;
     Object.entries(PROGS).forEach(([k, p]) => add($('progSel'), k, p.label));
-    Object.entries(DRUMS).forEach(([k, d]) => add($('drumSel'), k, d.label));
+    Object.entries(DRUMS).forEach(([k, d]) => { const o = add($('drumSel'), k, d.label); if (d.title) o.title = d.title; });
     $('drumSel').value = state.drumStyle;
+    buildBeatAccentUi();   // v36
   })();
   function labelProgKeys() {
     [...$('progKey').options].forEach((o) => { const k = progKeySp(+o.value); o.textContent = `${keyLabel(k)} (concert ${keyLabel(concertKey(k))})`; });
@@ -6106,5 +6204,6 @@
     staveNotes: () => staveNoteEls, openTips, micHint, micNeedsSecure, scalesHelpHTML, ltHelpHTML, wheelHelpHTML, chordScaleTableHTML, wireRowList, repsSelectHTML, progRows: () => progRows, selectProgRow, playProgRow, playProgAll, moveProgRow, progPlayPlan, buildProgPlayScore, collectProgRows, progHelpHTML, invHelpHTML, progFormHTML, progRole, updateProgExplain, revealProgBar, markBar, chordFn, drawStats, buildScore, buildInvScore, buildMatrixScore, matrixPerms, setChordBoxAcc, patternBoxOf, coreTones, startChordKind, collectChordItems, selectedChordScore, buildCardPlayScore, renderChordBoard, selectChordRow, playChordCard, playChordAll, moveChordRow, currentPracticeKey, keyDiatonic7ths, openKeyChordsHelp, previewKeyChord, voicedKeyChord, memInfo, pruneBanks, pruneTones, smooth: () => SMOOTH, visualLag, audioContext: () => mainCtx.rawContext, drillText, tunerDetect: (buf, sr) => yinPitch(buf, sr), tunerStart: () => tunerStart(), chordTones, voiceChord, symbolOf, toConcertSp, spName, progChords, progKeySp, parseCustom, QUAL, PROGS7: PROGS, DRUMS, loadBank, banks, drumBeat, createScoreRun, scoreTest: (o) => scoreTest(o), applyMode, togglePlayback, timingTest, sampleOnsets, displayEvents, rhythmOf, startMetronome, stopMetronome, setTempo, setLoopPoint, isPlaying, playStateNow: () => playState, jumpToSeg: (ref) => !!(loop && loop.queueSegJump && (loop.queueSegJump(ref), true)),   // v34
     stopAtBar: () => !!(loop && loop.queueStop && (loop.queueStop(), true)),   // v34
     clearLoop, loopRange, scaleSpelling,
+    setBeatAccents: (list) => setBeatAccents(list), beatAccents: () => state.beatAccents.slice(),   // v36
   };
 })();
