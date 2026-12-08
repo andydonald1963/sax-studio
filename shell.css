@@ -181,3 +181,14 @@ body.break-open .break-count{display:none !important}
 .hg-root .icon-btn{ border-color:#1b1a17 !important; color:#1b1a17 !important; }
 .hg-root .hg-close{ color:#1b1a17; background:#F3ECD9; border:1.5px solid #1b1a17; border-radius:0; }
 @media (prefers-reduced-motion: reduce){ .hg-root .hg-stream{ animation:none; } }
+
+/* ===== v38: Intonation section in the Log tab ===== */
+.ix-log { margin: .5rem 0 .9rem; border: 1.5px solid #1b1a17; background: rgba(243,236,217,.6); padding: .35rem .6rem; }
+.ix-log > summary { cursor: pointer; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .85rem; }
+.ix-log > summary span { font-weight: 400; text-transform: none; letter-spacing: 0; color: #5a564c; }
+.ix-tbl { border-collapse: collapse; width: 100%; margin: .4rem 0; font-variant-numeric: tabular-nums; font-size: .82rem; }
+.ix-tbl th, .ix-tbl td { text-align: left; padding: .12rem .4rem; border-bottom: 1px solid rgba(27,26,23,.2); }
+.ix-tbl th { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+.ix-tbl td:first-child { font-weight: 700; }
+.ix-sp { display: flex; align-items: flex-end; gap: 2px; height: 20px; }
+.ix-sp i { display: block; width: 5px; background: #3EAE48; } .ix-sp i.a { background: #E0A526; } .ix-sp i.r { background: #C0182B; }

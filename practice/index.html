@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=37">
-<link rel="stylesheet" href="style.css?v=37">
+<link rel="stylesheet" href="fonts.css?v=38">
+<link rel="stylesheet" href="style.css?v=38">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -314,6 +314,19 @@
       <div class="ctl vol-row"><label for="clickVol" class="ctl-label" title="How loud the metronome click is">Click volume</label>
           <input id="clickVol" type="range" min="-36" max="0" step="1" value="-8" title="How loud the metronome click is"></div>
       <div class="ctl"><button id="metroBtn" class="pill" title="Play just the metronome click, without the sax">▶ Metronome only</button></div>
+    </section>
+      </div>
+    </details>
+
+    <details class="acc acc-intonation">
+      <summary><span class="acc-label">Intonation monitor</span><span class="acc-val" data-acc="acc-intonation"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
+      <div class="acc-body">
+    <section class="card scalebar side-group" aria-label="Intonation monitor">
+      <div class="ctl"><label class="switch" title="While a scale or pattern plays with the Tuner ticked, mark each note green, amber or red by how far out of tune it was. Off saves a little battery."><input type="checkbox" id="ixOn" checked title="Switch the intonation monitor on or off"> <span>Monitor my intonation (needs the Tuner ticked)</span></label></div>
+      <div class="ctl"><label for="ixTol" class="ctl-label" title="Green means within this many cents of the note. Amber is up to 25 cents out and red is more.">In tune means within</label>
+        <select id="ixTol" title="How close counts as in tune"><option value="5">±5 ¢ (strict)</option><option value="10" selected>±10 ¢ (default)</option><option value="15">±15 ¢ (relaxed)</option></select></div>
+      <p class="small">Notes are compared with equal temperament at A = 440 Hz (the tuner has no separate A setting). Your results are kept in this browser; the Log tab shows each note's trend.</p>
+      <div class="ctl"><button type="button" class="pill" id="ixClear" title="Delete the saved intonation history">Clear intonation history</button></div>
     </section>
       </div>
     </details>
@@ -739,7 +752,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=37"></script>
+<script src="../smooth.js?v=38"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -827,9 +840,10 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=37"></script>
-<script src="scale-playlist.js?v=37"></script>
-<script src="longtones.js?v=37"></script>
+<script src="app.js?v=38"></script>
+<script src="scale-playlist.js?v=38"></script>
+<script src="intonation.js?v=38"></script>
+<script src="longtones.js?v=38"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -912,8 +926,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=37"></script>
-<script src="bridge.js?v=37"></script>
+<script src="help.js?v=38"></script>
+<script src="bridge.js?v=38"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

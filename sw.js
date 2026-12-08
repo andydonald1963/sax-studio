@@ -1,7 +1,7 @@
 /* Sax Studio service worker.
    The cache name follows the build number. Bump VERSION with each
    release so a tablet picks up the new copy the next time it is online. */
-const VERSION = '37';
+const VERSION = '38';
 const CACHE = 'sax-studio-v' + VERSION;
 const BASE = new URL('.', self.location).href;
 
@@ -46,6 +46,7 @@ const PRECACHE = [
   'practice/samples-nv_strong.js',
   'practice/samples-piano.js',
   'practice/samples-vib.js',
+  'practice/intonation.js',
   'practice/scale-playlist.js',
   'practice/style.css',
   'shell.css',

@@ -100,7 +100,36 @@
     const dup = e.key && e.what && e.key.toLowerCase().includes(e.what.toLowerCase());
     return { b: [e.key, dup ? '' : e.what].filter(Boolean).join(' '), s: [e.pattern, e.keys > 1 ? e.keys + ' keys round the cycle' : '', e.done ? '' : 'looped'].filter(Boolean).join(' · ') };
   }
+  // v38: per-note intonation trends, from the sessions the practice page saves in localStorage
+  function renderIntonation() {
+    const box = $('ixLogBody'); if (!box) return; box.textContent = '';
+    let hist = []; try { hist = JSON.parse(localStorage.getItem('saxStudio.intonation') || '[]'); } catch (err) { hist = []; }
+    if (!Array.isArray(hist)) hist = [];
+    $('ixLogSum').textContent = hist.length ? '· ' + hist.length + (hist.length === 1 ? ' session' : ' sessions') : '· nothing yet';
+    if (!hist.length) { box.append(el('p', 'log-small', 'Play a scale with the Tuner ticked and Intonation monitor on (Practice → Settings). Each note\u2019s average, and how it changes from session to session, will appear here.')); return; }
+    const NAMES = ['C', 'C\u266F', 'D', 'E\u266D', 'E', 'F', 'F\u266F', 'G', 'A\u266D', 'A', 'B\u266D', 'B'];
+    const nn = (m) => NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1);
+    const per = {};
+    hist.forEach((h) => Object.keys(h.notes || {}).forEach((m) => { (per[m] = per[m] || []).push({ avg: h.notes[m][0], n: h.notes[m][1], nIn: h.notes[m][2], tol: h.tol || 10 }); }));
+    const fmt = (c) => { const r = Math.round(c); return (r > 0 ? '+' : r < 0 ? '\u2212' : '\u00B1') + Math.abs(r) + ' \u00A2'; };
+    const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+    const tbl = el('table', 'ix-tbl'), hd = el('tr');
+    ['Note', 'Sessions', 'Last', 'Average', 'In tune', 'Trend', 'Recent'].forEach((t) => hd.append(el('th', '', t)));
+    tbl.append(hd);
+    Object.keys(per).map(Number).sort((a, b) => a - b).forEach((m) => {
+      const a = per[m], last = a[a.length - 1], n = a.reduce((x, y) => x + y.n, 0), nIn = a.reduce((x, y) => x + y.nIn, 0);
+      let trend = 'new'; if (a.length >= 4) { const k = Math.min(3, Math.floor(a.length / 2)); const early = mean(a.slice(-2 * k, -k).map((x) => Math.abs(x.avg))), late = mean(a.slice(-k).map((x) => Math.abs(x.avg))); trend = late < early - 2 ? '\u2193 closer' : late > early + 2 ? '\u2191 further out' : 'steady'; }
+      const r = el('tr'); r.append(el('td', '', nn(m)), el('td', '', String(a.length)), el('td', '', fmt(last.avg)), el('td', '', fmt(mean(a.map((x) => x.avg)))), el('td', '', (n ? Math.round(100 * nIn / n) : 0) + '%'), el('td', 'ix-tr', trend));
+      const sp = el('td', 'ix-sp'); a.slice(-10).forEach((x) => { const b = el('i'); const c = Math.abs(x.avg); b.className = c <= x.tol ? 'g' : c <= 25 ? 'a' : 'r'; b.style.height = Math.max(2, Math.min(18, Math.round(c * 0.6))) + 'px'; b.title = fmt(x.avg); sp.append(b); });
+      r.append(sp); tbl.append(r);
+    });
+    box.append(tbl);
+    const clr = el('button', 'chip', 'Clear intonation history'); clr.type = 'button';
+    clr.addEventListener('click', () => { if (!confirm('Delete the saved intonation history?')) return; try { localStorage.removeItem('saxStudio.intonation'); } catch (err) { /* none */ } renderIntonation(); });
+    box.append(clr);
+  }
   function renderLog() {
+    renderIntonation();
     const box = $('logDays'); box.textContent = '';
     const byDay = new Map();
     [...LOG.entries].sort((a, b) => b.t - a.t).forEach((e) => { const k = dayKey(e.t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });

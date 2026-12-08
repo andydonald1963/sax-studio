@@ -2330,7 +2330,7 @@
             highlight(); updateText();
             if (scale) markStave(); else drawStave();
             // the key wheel's chromatic "tuner" view follows the same scheduled note time
-            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)) } }));
+            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)), dur: d * 0.95, key: scale ? key : null } }));
           }, t);
         }
       }
@@ -3917,7 +3917,19 @@
       : which === 'prog' ? progFormHTML()
       : which === 'ionian' ? ionianHelpHTML()
       : progHelpHTML();
-    if (body) body.innerHTML = html;
+    if (body) {
+      body.innerHTML = html;
+      // v38: the separate WHY? under the stave title is hidden, so its text stays one tap away from the circle's
+      if (which === 'wheel') {
+        const more = document.createElement('p'); more.className = 'ch-more';
+        more.innerHTML = '<button type="button" class="chip" id="whyScalesLink">What is a scale for? \u2192</button>';
+        const ih = $('ionianHint');
+        if (ih && !ih.hidden) more.innerHTML += ' <button type="button" class="chip" id="whyIonianLink">Why is this also called Ionian? \u2192</button>';
+        body.appendChild(more);
+        more.querySelector('#whyScalesLink').addEventListener('click', () => openTips('scales'));
+        const il = more.querySelector('#whyIonianLink'); if (il) il.addEventListener('click', () => openTips('ionian'));
+      }
+    }
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     const card = dlg.querySelector('.ch-card'); if (card) card.scrollTop = 0;
   }
@@ -5933,6 +5945,7 @@
       return;
     }
     tuner.lastHeard = performance.now();
+    document.dispatchEvent(new CustomEvent('sax:pitch', { detail: { freq: r.freq, clarity: r.clarity, rms: r.rms } }));   // v38: the intonation monitor listens
     tuner.hist.push(r.freq); if (tuner.hist.length > 5) tuner.hist.shift();
     const f = [...tuner.hist].sort((x, y) => x - y)[Math.floor(tuner.hist.length / 2)];
     const mf = 69 + 12 * Math.log2(f / 440), n = Math.round(mf);

@@ -3871,3 +3871,52 @@ body.sleeve-a3 .c-top { display: none !important; }
 @media (min-width: 861px) and (min-height: 540px) {
   body.sleeve-a3 .lp-sleeve.cover59 .c-tuner { height: 6.2cqw !important; }
 }
+
+/* ===== v38: tuner row in two lines so the cents meter can use the full width (never under 360px at 1366 wide) ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 .c-tuner { flex-wrap: wrap !important; height: auto !important; row-gap: .1rem; column-gap: .5rem; align-content: center; padding-top: .1rem; padding-bottom: .1rem; }
+  .cover59 .c-tuner > * { order: 1; }
+  .cover59 .c-tuner::before { content: ''; order: 7; flex: 0 0 100%; height: 0; }
+  .cover59 .c-tuner > .tn-toggle { order: 1; }
+  .cover59 .c-tuner > #audioState { order: 2; }
+  .cover59 .c-tuner > .tn-concert { order: 3; }
+  .cover59 .c-tuner > .tn-cents { order: 4; }
+  .cover59 .c-tuner > .tn-msg { order: 5; flex: 1 1 0 !important; min-width: 0 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cover59 .c-tuner > .key-chords-btn { order: 6; }
+  .cover59 .c-tuner > .tn-note { order: 8; height: clamp(2.1rem, 5.4vh, 2.9rem) !important; line-height: clamp(2.1rem, 5.4vh, 2.9rem) !important; font-size: clamp(1.8rem, 4.6vh, 2.4rem) !important; width: 4.6rem !important; }
+  .cover59 .c-tuner > .tn-meter { order: 9; flex: 1 1 360px !important; min-width: 360px !important; width: auto !important; max-width: none !important; height: clamp(2.1rem, 5.4vh, 2.9rem) !important; }
+  .cover59 .c-tuner > :not(.tn-meter):not(.tn-note) { height: 1.5rem !important; line-height: 1.5rem !important; }
+  .cover59 .c-tuner > .tn-concert { width: auto !important; min-width: 9rem !important; }
+  .cover59 .c-tuner > .tn-cents { width: auto !important; min-width: 4rem !important; font-size: 1.1rem !important; }
+  .cover59 .c-tuner .tn-needle { width: 4px !important; margin-left: -2px !important; }
+  .cover59 .c-tuner .tn-lab { font-size: .72rem; }
+}
+/* v38: only one WHY? button on the practice screen: the one by the circle (#wheelWhyBtn). The one under the stave title keeps its id but is hidden. */
+#scaleWhyBtn, #ionianWhyBtn { display: none !important; }
+
+/* ===== v38: intonation monitor: note colours, arrows and the summary card ===== */
+.key.ix-g, .key.ix-a, .key.ix-r { --ixc: #3EAE48; box-shadow: inset 0 -8px 0 var(--ixc), inset 0 0 0 2px var(--ixc) !important; }
+.key.ix-a { --ixc: #E0A526; }
+.key.ix-r { --ixc: #C0182B; }
+.key.ix-up::after, .key.ix-dn::after { content: '\2191'; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); font: 700 .95rem/1 'News Cycle', sans-serif; color: var(--ixc); background: rgba(243,236,217,.92); border-radius: 3px; padding: 0 .15rem; z-index: 3; }
+.key.ix-dn::after { content: '\2193'; }
+#stave svg .vf-stavenote.ix-g path, #stave svg .vf-stavenote.ix-g rect { fill: #2F9A3A; stroke: #2F9A3A; }
+#stave svg .vf-stavenote.ix-a path, #stave svg .vf-stavenote.ix-a rect { fill: #D79A12; stroke: #D79A12; }
+#stave svg .vf-stavenote.ix-r path, #stave svg .vf-stavenote.ix-r rect { fill: #C0182B; stroke: #C0182B; }
+#stave svg .ix-arrow { font: 700 13px 'News Cycle', sans-serif; fill: #D79A12; }
+#stave svg .ix-arrow[data-c="r"] { fill: #C0182B; }
+.ix-summary { position: fixed; right: .6rem; bottom: .6rem; z-index: 60; width: min(23rem, calc(100vw - 1.2rem)); max-height: 62vh; overflow: auto; padding: .45rem .55rem .5rem; background: #F3ECD9; color: #1b1a17; border: 2px solid #1b1a17; box-shadow: 4px 4px 0 rgba(27,26,23,.85); font: .74rem/1.3 'News Cycle', var(--narrow), sans-serif; }
+.ix-summary[hidden] { display: none; }
+.ix-h { display: flex; align-items: baseline; gap: .5rem; border-bottom: 1.5px solid #1b1a17; padding-bottom: .2rem; margin-bottom: .3rem; }
+.ix-h b { font-size: .9rem; letter-spacing: .06em; text-transform: uppercase; }
+.ix-h span { flex: 1; color: #4a463c; }
+.ix-x { border: 0; background: none; font-size: 1.2rem; line-height: 1; cursor: pointer; padding: 0 .2rem; color: #1b1a17; }
+.ix-worst { display: flex; flex-wrap: wrap; gap: .25rem; align-items: center; margin-bottom: .3rem; }
+.ix-worst i { font-style: normal; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .62rem; margin-right: .2rem; }
+.ix-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .2rem; }
+.ix-grid span, .ix-worst span { border-left: 5px solid var(--ixc); padding: .05rem .3rem; background: rgba(27,26,23,.05); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ix-cg { --ixc: #3EAE48; } .ix-ca { --ixc: #E0A526; } .ix-cr { --ixc: #C0182B; }
+.ix-grid em { font-style: normal; color: #4a463c; float: right; }
+.ix-tips { margin: .35rem 0 0; padding-left: 1rem; }
+.ix-tips li { margin-bottom: .15rem; }
+.ix-foot { margin: .3rem 0 0; font-size: .64rem; color: #6a665c; }
