@@ -3782,3 +3782,16 @@ body.sleeve-a3[data-mode="longtones"] .key-wheel > .key-chords-btn { display: no
 @media (max-width: 860px), (max-height: 539px) {
   body.sleeve-a3 .c-top .banner-toggle { display: none !important; }
 }
+
+/* ===== v35: Full screen fills the whole window: no boxed frame, no max-width, banner hidden. ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.banner-off.sleeve-a3 .club { padding: 0 !important; }
+  body.banner-off.sleeve-a3 .sleeve { max-width: none !important; margin: 0 !important; border-width: 0 !important; border-radius: 0 !important; box-shadow: none !important; }
+  body.banner-off.sleeve-a3 .album { grid-template-columns: minmax(230px, 268px) minmax(0, 1fr) !important; justify-content: stretch; }
+  body.banner-off.sleeve-a3.side-collapsed .album { grid-template-columns: minmax(0, 1fr) !important; padding-left: 0 !important; }
+  body.banner-off.sleeve-a3 .lp-sleeve { transform: none !important; }
+  /* the circle of fifths: a wider rail so the wheel is bigger and easier to read */
+  body.banner-off.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel { width: clamp(250px, 42vh, 440px) !important; }
+  body.sleeve-a3 .c-top .banner-toggle { white-space: nowrap !important; flex: 0 0 auto !important; }
+  body.sleeve-a3 .c-top .banner-toggle .bt-label { white-space: nowrap; }
+}

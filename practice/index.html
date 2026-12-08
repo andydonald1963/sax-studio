@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=34">
-<link rel="stylesheet" href="style.css?v=34">
+<link rel="stylesheet" href="fonts.css?v=35">
+<link rel="stylesheet" href="style.css?v=35">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -359,6 +359,9 @@
         <p class="small smooth-note" id="smoothNote">On by default for touch screens. Steadier on a slow tablet; keys you tap may answer a little later.</p>
         <button type="button" class="pill" id="smoothRestart" hidden>Restart the app to use it</button>
       </div>
+      <div class="ctl" id="bannerPlayCtl">
+        <label class="switch" title="When Play starts, hide the banner so the stave and the circle of fifths get the space; when you stop, the banner comes back as it was"><input type="checkbox" id="bannerPlayOff" checked> <span>Hide the banner while playing</span></label>
+      </div>
     </section>
       </div>
     </details>
@@ -429,6 +432,47 @@
       set(b.classList.contains('banner-off'), false);
       var btn = document.getElementById('bannerToggle');
       if (btn) btn.addEventListener('click', function () { set(!b.classList.contains('banner-off'), true); btn.blur(); });
+    });
+  })();
+  // v35: hide the banner while playing (setting, on by default). The banner comes back on Stop only if Play hid it,
+  // and a click on the Full screen button during playback counts as the user's own choice.
+  (function () {
+    var KEY = 'saxStudio.bannerOnPlay', b = document.body, autoHid = false, wasPlaying = false;
+    var box = document.getElementById('bannerPlayOff');
+    var saved = null; try { saved = localStorage.getItem(KEY); } catch (e) {}
+    if (box) box.checked = saved !== 'off';
+    if (box) box.addEventListener('change', function () { try { localStorage.setItem(KEY, box.checked ? 'on' : 'off'); } catch (e) {} });
+    var btnOf = function () { return document.getElementById('bannerToggle'); };
+    document.addEventListener('click', function (e) { var btn = btnOf(); if (btn && e.target && btn.contains(e.target)) autoHid = false; }, true);
+    function setOff(off) {
+      b.classList.toggle('banner-off', off);
+      var btn = btnOf();
+      if (btn) {
+        btn.setAttribute('aria-pressed', off ? 'true' : 'false');
+        btn.querySelector('.bt-ico').textContent = off ? '⤡' : '⤢';
+        btn.querySelector('.bt-label').textContent = off ? 'Show banner' : 'Full screen';
+      }
+      window.dispatchEvent(new Event('resize'));
+    }
+    // The Play button's data-state is "stop" (or "finishing") while the exercise plays, in every mode.
+    function playing() {
+      var p = document.getElementById('playBtn');
+      var st = p && p.dataset.state;
+      return st === 'stop' || st === 'finishing';
+    }
+    function check() {
+      var now = playing();
+      if (now && !wasPlaying) {
+        if (box && box.checked && !b.classList.contains('banner-off')) { autoHid = true; setOff(true); }
+      } else if (!now && wasPlaying) {
+        if (autoHid) { autoHid = false; setOff(false); }
+      }
+      wasPlaying = now;
+    }
+    document.addEventListener('DOMContentLoaded', function () {
+      var p = document.getElementById('playBtn');
+      if (!p) return;
+      new MutationObserver(check).observe(p, { attributes: true, attributeFilter: ['data-state'] });
     });
   })();
 </script>
@@ -684,7 +728,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=34"></script>
+<script src="../smooth.js?v=35"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -772,9 +816,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=34"></script>
-<script src="scale-playlist.js?v=34"></script>
-<script src="longtones.js?v=34"></script>
+<script src="app.js?v=35"></script>
+<script src="scale-playlist.js?v=35"></script>
+<script src="longtones.js?v=35"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -857,8 +901,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=34"></script>
-<script src="bridge.js?v=34"></script>
+<script src="help.js?v=35"></script>
+<script src="bridge.js?v=35"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

@@ -1089,7 +1089,7 @@
     const scaleFor = (w) => (w >= 1000 && rk === 'crotchets' ? 1.2 : 1);
     let cssW = Math.max(320, el.clientWidth);
     const boxH = el.clientHeight;
-    if (fitLayout && boxH > 80) {
+    if (fitLayout && boxH > 30) {   // v35: also on short windows (e.g. 1366×657), where the stave box can be under 80 px
       // pick the drawing width that lets the score appear largest once scaled into the stave window
       let best = -1;
       for (let w = Math.max(320, el.clientWidth); w <= 1600; w += 20) {
