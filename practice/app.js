@@ -526,6 +526,7 @@
     const na = rot(all);
     na.dirs = rot(all.dirs); na.grace = rot(all.grace); na.spell = rot(all.spell);
     const nUp = Math.max(1, upLen - k);
+    na.zL = all.zL; na.zUp = nUp; na.zCyc = all.zCyc; na.zOff = k % (all.zL || 1);
     return { ...sq, all: na, up: na.slice(0, nUp), down: na.slice(nUp), rootStart: k, groupEnd: sq.groupEnd != null ? (sq.cyclic ? na.length : Math.max(0, sq.groupEnd - k)) : sq.groupEnd };
   }
   // After falling thirds or fourths reach the bottom of the horn, keep the same rising interval
@@ -611,6 +612,7 @@
     }
     sq.all.grace = grace;
     sq.groupLen = groupLen;
+    sq.all.zL = groupLen; sq.all.zUp = sq.up.length; sq.all.zCyc = !!sq.cyclic;   // v30: pattern-group length travels with the notes (zone loops)
     sq.all.spell = null;
     // chromatic leaps (thirds, fourths …) are spelt as real intervals from the group's first note
     // (C–E♭ not C–D♯; A♯–C♯), the first note following "sharps up, flats down"
@@ -1332,45 +1334,85 @@
   // Zones are written tenor pitch (B♭3 = 58 … F♯6 = 90). Each is mapped to the notes the exercise really plays,
   // so it follows the key, the pattern and the range. One ticked zone loops up and down; several are played in turn, low to high.
   const ZONES = [
-    { id: 'bottom', label: 'Bottom end', test: (p) => p <= 64, ctx: 0, from: 'the lowest note', to: 'E4',
-      hint: 'Loops the lowest notes of the scale, up to E4, up and down. Good for the low B♭, B and C.' },
-    { id: 'brk', label: 'The break', test: (p) => p >= 69 && p <= 74, ctx: 1, from: 'A4', to: 'D5',
-      hint: 'Loops the scale notes from A4 to D5, plus one scale note either side, up and down. This is where the sax changes register.' },
-    { id: 'top', label: 'Top end', test: (p) => p >= 84, ctx: 0, from: 'C6', to: 'the top of the scale',
-      hint: 'Loops the scale notes from C6 up to the top of the scale as played, up and down. Good for the high notes and the palm keys.' },
+    { id: 'bottom', label: 'Bottom end', test: (p) => p <= 69, from: 'the lowest note', to: 'A4',
+      hint: 'Loops the bottom of the scale, from the lowest note up to A4: up through it, then down through it and back, as the pattern turns at the bottom.' },
+    { id: 'brk', label: 'The break', test: (p) => p >= 65 && p <= 77, from: 'F4', to: 'F5',
+      hint: 'Loops the scale notes from F4 to F5, up and then down, as the pattern plays them. This is where the sax changes register.' },
+    { id: 'top', label: 'Top end', test: (p) => p >= 81, from: 'A5', to: 'the top of the scale',
+      hint: 'Loops the top of the scale, from A5 up to the top and back down, with the pattern\'s own top turnaround.' },
   ];
   const ZONE_KEY = 'saxStudio.loopZones';
   state.zones = { bottom: false, brk: false, top: false };
   try { const z = JSON.parse(localStorage.getItem(ZONE_KEY) || 'null'); if (z && typeof z === 'object') ZONES.forEach((o) => { state.zones[o.id] = z[o.id] === true; }); } catch (e) { /* storage blocked */ }
   const saveZones = () => { try { localStorage.setItem(ZONE_KEY, JSON.stringify(state.zones)); } catch (e) { /* storage blocked */ } };
-  // Index range [a, b] into seq for each zone (null when the zone has no notes). Only the way up is used when there is a way down.
+  // v30: wider zones. Bottom end: the lowest note up to A4. The break: F4 to F5. Top end: A5 up to the top.
+  // Each zone is a cycle of one or two stretches of the exercise, played in the exercise's own order: the way up
+  // through the zone, then the way down through it (with the pattern's own top or bottom turnaround), so the loop
+  // turns the way the pattern does. Stretches start and end on pattern-group boundaries, and the joins (between the
+  // stretches and back to the start) follow the note the exercise would play next, so no note is doubled.
+  const ZONE_PITCH = { bottom: { lo: -Infinity, hi: 69 }, brk: { lo: 65, hi: 77 }, top: { lo: 81, hi: Infinity } };
+  function zonePlan(seq, L, off, Z) {
+    const n = seq.length, md = (x) => ((x % L) + L) % L;
+    const gs = (i) => i - md(i - off);                 // start of the pattern group containing i
+    const ge = (i) => gs(i) + L - 1;                   // end of the pattern group containing i
+    const inZ = (i) => i >= 0 && i < n && seq[i] >= Z.lo && seq[i] <= Z.hi;
+    let P = 0; for (let i = 1; i < n; i++) if (seq[i] > seq[P]) P = i;
+    const runs = []; let s = null;
+    for (let i = 0; i < n; i++) { if (inZ(i)) { if (s === null) s = i; } else if (s !== null) { runs.push([s, i - 1]); s = null; } }
+    if (s !== null) runs.push([s, n - 1]);
+    const merged = [];
+    for (const r of runs) { const l = merged[merged.length - 1]; if (l && r[0] - l[1] - 1 < L) l[1] = r[1]; else merged.push(r.slice()); }
+    const units = [];
+    for (const [s0, e0] of merged) {
+      if (e0 - s0 + 1 < L) continue;
+      const a = gs(s0 + L - 1), b = Math.min(n - 1, ge(e0 - L + 1));
+      if (b < a) continue;
+      const u = { a, b, side: a <= P ? 'up' : 'down' };
+      const l = units[units.length - 1];
+      if (l && l.side === u.side && u.a - l.b - 1 <= 2 * L) l.b = u.b; else units.push(u);
+    }
+    if (!units.length) return null;
+    // relaxations when no loop exists with the strict rules (e.g. E♭ fifths at the top): drop the
+    // "reaches the very top / bottom note" rule and allow cycles of two pattern groups
+    const scoredAt = (minL, relax, minF = 0.75) => cands.filter((c) => c.frac >= minF && c.path.length >= minL
+        && (relax || Z.kind !== 'bottom' || c.lo === globLo) && (relax || Z.kind !== 'top' || c.hi === globHi))
+      .sort((a, b) => (a.edge - b.edge) || ((a.jump > 2) - (b.jump > 2)) || (b.path.length - a.path.length) || (b.frac - a.frac) || (a.us.length - b.us.length));
+    const expand = (us) => { const p = []; us.forEach(([a, b]) => { for (let i = a; i <= b; i++) p.push(i); }); return p; };
+    // how far each join of the cycle is from the note the exercise itself plays next
+    const joinCost = (us) => { let c = 0; for (let q = 0; q < us.length; q++) { const e = us[q][1], a2 = us[(q + 1) % us.length][0];
+        if (e + 1 === a2 && q < us.length - 1) continue;
+        c += Math.abs(seq[a2] - seq[(e + 1) % n]); }
+      return c; };
+    const globLo = Math.min(...seq), globHi = Math.max(...seq);
+    const cands = [];
+    const push = (us) => {
+      const path = expand(us); if (path.length < 3 * L || path.length % L) return;
+      for (let q = 0; q < path.length; q++) if (seq[path[q]] === seq[path[(q + 1) % path.length]]) return;   // no doubled note
+      let inz = 0, lo = Infinity, hi = -Infinity;
+      path.forEach((i) => { if (inZ(i)) inz++; lo = Math.min(lo, seq[i]); hi = Math.max(hi, seq[i]); });
+      const edge = (Z.kind === 'bottom' ? 0 : Math.min(Math.abs(lo - Z.lo), 12)) + (Z.kind === 'top' ? 0 : Math.min(Math.abs(hi - Z.hi), 12));
+      cands.push({ us, path, jump: joinCost(us), frac: inz / path.length, lo, hi, edge });
+    };
+    for (const u of units) {
+      for (let a = u.a; a <= u.b; a += L) for (let b = ge(u.b); b >= a + L - 1; b -= L) push([[a, b]]);
+    }
+    for (let x = 0; x < units.length; x++) for (let y = x + 1; y < units.length; y++) {
+      const A = units[x], B = units[y];
+      for (let a1 = A.a; a1 <= A.b; a1 += L) for (let b1 = ge(A.b); b1 >= a1 + L - 1; b1 -= L)
+        for (let a2 = B.a; a2 <= B.b; a2 += L) for (let b2 = ge(B.b); b2 >= a2 + L - 1; b2 -= L) push([[a1, b1], [a2, b2]]);
+    }
+    let scored = scoredAt(3 * L, false);
+    if (!scored.length) scored = scoredAt(3 * L, true);
+    if (!scored.length) scored = scoredAt(2 * L, true);
+    if (!scored.length) scored = scoredAt(2 * L, true, 0.6);
+    return scored.length ? scored[0].us : null;
+  }
+  // For each zone: the stretches [[a, b], …] of seq it loops (null when the zone has no notes in this exercise).
   function zoneSlices(seq) {
     const out = { bottom: null, brk: null, top: null };
     if (!seq || !seq.length) return out;
-    let top = -Infinity, peak = 0; seq.forEach((m, i) => { if (m > top) { top = m; peak = i; } });
-    const pitches = [...new Set(seq)].sort((x, y) => x - y);
-    const slice = (set) => {
-      if (!set.size) return null;
-      let a = -1, b = -1;
-      for (let i = 0; i <= peak; i++) if (set.has(seq[i])) { if (a < 0) a = i; b = i; }
-      if (a < 0) {                                   // only played on the way down (e.g. a scale started on its root): the first stretch of them
-        let i = 0; while (i < seq.length && !set.has(seq[i])) i++;
-        if (i >= seq.length) return null;
-        a = b = i; for (let j = i + 1; j < seq.length && j <= b + 3; j++) if (set.has(seq[j])) b = j;
-      }
-      return [a, b];
-    };
-    ZONES.forEach((z) => {
-      const inZ = pitches.filter(z.test);
-      if (!inZ.length) return;
-      const set = new Set(inZ);
-      if (z.ctx) {
-        const below = pitches.filter((p) => p < inZ[0]).pop(), above = pitches.find((p) => p > inZ[inZ.length - 1]);
-        if (below !== undefined) set.add(below);
-        if (above !== undefined) set.add(above);
-      }
-      out[z.id] = slice(set);
-    });
+    const L = Math.max(1, seq.zL || 1), off = (seq.zOff || 0) % L;
+    ZONES.forEach((z) => { out[z.id] = zonePlan(seq, L, off, { kind: z.id, ...ZONE_PITCH[z.id] }); });
     return out;
   }
   const zoneMemo = new WeakMap();
@@ -1381,8 +1423,10 @@
     let m = zoneMemo.get(seq); if (!m) { m = { sl: zoneSlices(seq), k: '', list: [] }; zoneMemo.set(seq, m); }
     const k = ZONES.map((z) => (state.zones[z.id] ? 1 : 0)).join('');
     if (m.k !== k) {
-      m.k = k; m.list = ZONES.filter((z) => state.zones[z.id] && m.sl[z.id]).map((z) => ({ id: z.id, label: z.label, r: m.sl[z.id] }))
-        .sort((x, y) => x.r[0] - y.r[0]);
+      m.k = k; m.list = ZONES.filter((z) => state.zones[z.id] && m.sl[z.id] && m.sl[z.id].length).map((z) => {
+        const segs = m.sl[z.id];
+        return { id: z.id, label: z.label, segs, seq, r: [Math.min(...segs.map((x) => x[0])), Math.max(...segs.map((x) => x[1]))] };
+      });   // v30: ZONES order (bottom, break, top): a zone can sit on the way down, so index order is not pitch order
     }
     return m.list;
   }
@@ -1394,25 +1438,36 @@
     if (!zonesTicked()) return null;
     const z = zonesNow(); return z.length ? [z[0].r[0], z[z.length - 1].r[1]] : null;
   };
-  // A pass over each zone: up to its top note and back down to its bottom. Single zone: round and round without repeating the turning notes.
+  // v30: each zone is played forwards through its stretches, in the exercise's own order, and starts again from
+  // its first note: the stretches already contain the way up and the way down. Several ticked zones are played in
+  // turn, low to high. A zone loop keeps going until Stop, also in a playlist pass (once).
   function makeZoneIterator(once) {
-    let zi = 0, pos = null, step = 1, ended = false;
-    const nextZone = (Z) => {
-      if (zi + 1 < Z.length) { zi++; pos = Z[zi].r[0]; step = 1; return pos; }
-      if (once) { ended = true; return null; }
-      if (Z.length === 1 && Z[0].r[1] > Z[0].r[0]) { step = 1; pos = Z[0].r[0] + 1; return pos; }   // turn at the bottom: no repeated note
-      zi = 0; pos = Z[0].r[0]; step = 1; return pos;
+    let zi = 0, off = 0, cnt = 0, curZ = null;
+    const pathOf = (z) => { const p = []; z.segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) p.push(i); }); return p; };
+    // Where a zone starts when it follows another zone (or itself, next time round): its own first note, unless
+    // that repeats the note just played; then a later pattern-group start, chosen so the note after one cycle
+    // of the zone does not repeat either.
+    const entry = (z, prev) => {
+      const path = pathOf(z), n = path.length, S = z.seq, L = Math.max(1, S.zL || 1);
+      if (prev === null || n < 2) return 0;
+      for (let o = 0; o < n; o += L) {
+        if (S[path[o % n]] !== prev && S[path[o % n]] !== S[path[(o + n - 1) % n]]) return o;
+      }
+      for (let o = 0; o < n; o += L) if (S[path[o % n]] !== prev) return o;
+      return 0;
     };
     return (Z) => {
-      if (ended) return null;
-      if (pos === null || zi >= Z.length || pos < Z[zi].r[0] || pos > Z[zi].r[1]) {   // first call, or the ticks changed under us
-        const j = pos === null ? 0 : Z.findIndex((x) => pos <= x.r[1]);
-        zi = j >= 0 ? j : 0; pos = Z[zi].r[0]; step = 1; return pos;
+      if (curZ !== Z) { curZ = Z; zi = 0; off = 0; cnt = 0; }
+      if (zi >= Z.length) zi = 0;
+      let path = pathOf(Z[zi]);
+      if (cnt >= path.length) {                       // one cycle of this zone done: on to the next zone
+        const prev = Z[zi].seq[path[(off + path.length - 1) % path.length]];
+        zi = (zi + 1) % Z.length; cnt = 0;
+        path = pathOf(Z[zi]);
+        off = entry(Z[zi], Z.length > 1 ? prev : null);
       }
-      const [a, b] = Z[zi].r;
-      if (step > 0) { if (pos < b) { pos++; return pos; } if (b > a) { step = -1; pos--; return pos; } return nextZone(Z); }
-      if (pos > a) { pos--; return pos; }
-      return nextZone(Z);
+      const idx = path[(off + cnt) % path.length]; cnt++;
+      return idx;
     };
   }
   function clearZones() {
@@ -1433,7 +1488,7 @@
       const has = !!sl[z.id];
       cb.disabled = !has; cb.checked = has && !!state.zones[z.id];
       lbl.classList.toggle('off', !has);
-      lbl.title = has ? z.hint : (seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to E4' : z.id === 'top' ? 'from C6 up' : 'between A4 and D5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
+      lbl.title = has ? z.hint : (seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to A4' : z.id === 'top' ? 'from A5 up' : 'between F4 and F5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
         : z.label + ': choose a key first, then this loops part of its scale.');
     });
   }
@@ -1448,7 +1503,7 @@
     const man = manualRange() || (state.loopA !== null ? [state.loopA, state.loopA] : null);
     const ovl = patternOverlay();
     // what to outline: the manual loop, or each ticked zone
-    const todo = man ? [{ r: man, label: manualRange() ? '⟲ loop' : '⟲ loop start' }] : zonesNow().map((z) => ({ r: z.r, label: '⟲ ' + z.label.toLowerCase() }));
+    const todo = man ? [{ r: man, label: manualRange() ? '⟲ loop' : '⟲ loop start' }] : zonesNow().flatMap((z) => z.segs.map((sg, q) => ({ r: sg, label: q === 0 ? '⟲ ' + z.label.toLowerCase() : '' })));
     const ranges = todo.map((t) => {
       let range = t.r;
       if (range && ovl) { const ds = []; for (let i = range[0]; i <= range[1] && i < ovl.map.length; i++) ds.push(ovl.map[i]); range = ds.length ? [Math.min(...ds), Math.max(...ds)] : null; }
@@ -1541,7 +1596,9 @@
     const range = loopRange();
     const dirTxt = { fwd: '', rev: ' · reversed', pingpong: ' · back & forth (up & down)' }[state.direction];
     const zn = !manualRange() ? zonesNow() : [];
-    if (zn.length) r.textContent = 'Looping ' + zn.map((z) => `${z.label} (${spelledName(writtenSpell(seq[z.r[0]]))}–${spelledName(writtenSpell(seq[z.r[1]]))})`).join(', then ') + ', up and down';
+    if (zn.length) r.textContent = 'Looping ' + zn.map((z) => { const ps = []; z.segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) ps.push(seq[i]); });
+        const lo = ps.indexOf(Math.min(...ps)), hi = ps.indexOf(Math.max(...ps));
+        return `${z.label} (${spelledName(writtenSpell(ps[lo]))}–${spelledName(writtenSpell(ps[hi]))})`; }).join(', then ') + ', up and down';
     else if (range) r.textContent = `Looping ${nm(range[0])} → ${nm(range[1])} · ${range[1] - range[0] + 1} notes${dirTxt}`;
     else if (state.loopA !== null) r.textContent = `Loop start: ${nm(state.loopA)} – now click the last note`;
     else r.textContent = state.loopMode === 'whole' ? 'Looping the whole exercise'
@@ -1883,6 +1940,11 @@
   function makeBaseIterator(seq, once = false) {
     let pos = null, step = 1, prev = null, ended = false;
     const bounds = () => {
+      const m = manualRange();
+      if (m) {   // v30: a set loop is played as a loop even in a playlist pass (it repeats until Stop)
+        const a = Math.max(0, Math.min(m[0], seq.length - 1)), b = Math.max(0, Math.min(m[1], seq.length - 1));
+        return { a, b, loop: true };
+      }
       if (once) return { a: 0, b: seq.length - 1, loop: false };    // play-through-keys: one pass per key
       const r = loopRange();
       return r ? { a: r[0], b: r[1], loop: true } : { a: 0, b: seq.length - 1, loop: state.loopMode !== 'off' };
