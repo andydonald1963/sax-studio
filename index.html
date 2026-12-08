@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="practice/fonts.css?v=32">
-<link rel="stylesheet" href="shell.css?v=32">
+<link rel="stylesheet" href="practice/fonts.css?v=33">
+<link rel="stylesheet" href="shell.css?v=33">
 </head>
 <body>
 <nav class="topbar" aria-label="Sections">
@@ -27,14 +27,19 @@
   </div>
   <div class="nav-right">
     <div class="break-ctl" id="breakCtl">
-      <select id="breakSecs" title="How long the micro break lasts. 30 seconds is a short rest for your embouchure; pick a longer one if you want.">
-        <option value="15">15 s</option>
-        <option value="30" selected>30 s</option>
-        <option value="60">1 min</option>
-        <option value="120">2 min</option>
+      <select id="breakSecs" title="How long the hourglass break lasts: 20 to 60 seconds, in 5-second steps. The beads run out exactly at the chosen time.">
+        <option value="20">20 s</option>
+        <option value="25">25 s</option>
+        <option value="30">30 s</option>
+        <option value="35">35 s</option>
+        <option value="40" selected>40 s</option>
+        <option value="45">45 s</option>
+        <option value="50">50 s</option>
+        <option value="55">55 s</option>
+        <option value="60">60 s</option>
       </select>
       <b id="breakCount" class="break-count" hidden>0:30</b>
-      <button type="button" id="breakBtn" class="break-btn" title="Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.">Micro break</button>
+      <button type="button" id="breakBtn" class="break-btn" title="Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.">Hourglass</button>
     </div>
     <span class="nav-note" id="navNote" aria-live="polite"></span>
     <label class="hints-tog" title="When ticked, hovering over a control shows a short explanation"><input type="checkbox" id="navHints"> Hints</label>
@@ -42,8 +47,8 @@
   </div>
 </nav>
 <main class="stage">
-  <iframe id="framePractice" class="pane" src="practice/index.html?v=32" title="Practice" allow="microphone; autoplay"></iframe>
-  <iframe id="frameTranscribe" class="pane" data-src="transcribe/index.html?v=32" title="Transcribe" allow="microphone; autoplay"></iframe>
+  <iframe id="framePractice" class="pane" src="practice/index.html?v=33" title="Practice" allow="microphone; autoplay"></iframe>
+  <iframe id="frameTranscribe" class="pane" data-src="transcribe/index.html?v=33" title="Transcribe" allow="microphone; autoplay"></iframe>
   <section id="logPane" class="pane log-pane" aria-label="Practice log">
     <div class="log-main">
       <header class="log-head">
@@ -70,8 +75,27 @@
     </aside>
   </section>
 </main>
-<div id="breakOverlay" class="break-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="breakTitle">
-  <div class="break-modal">
+<div id="breakOverlay" class="break-overlay hg-break" hidden role="dialog" aria-modal="true" aria-label="Hourglass break">
+  <div class="hg-root" id="hgRoot">
+<canvas id="c" aria-label="Hourglass filled with gold beads. Tap it to flip."></canvas>
+<div id="readout" aria-live="off">40</div>
+<div id="controls">
+  <button id="btnStart" type="button">Start</button>
+  <button id="btnReset" type="button">Reset</button>
+  <button id="btnFlip" type="button">Flip</button>
+  <button id="btnSecs" class="icon-btn" type="button" aria-pressed="true" aria-label="Show or hide the seconds remaining" title="Show or hide the seconds remaining">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M10 2.5h4"/></svg>
+  </button>
+  <button id="btnChime" class="icon-btn" type="button" aria-pressed="false" aria-label="Gentle chime when the beads run out" title="Gentle chime when the beads run out">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17h12l-1.5-2.2V10a4.5 4.5 0 0 0-9 0v4.8z"/><path d="M10.5 20a1.5 1.5 0 0 0 3 0"/><path d="M12 3.5V5.5"/><path class="off-slash" d="M4 4l16 16"/></svg>
+  </button>
+  <button id="btnFull" class="icon-btn" type="button" aria-label="Full screen" title="Full screen">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
+  </button>
+</div>
+    <button type="button" id="hgCloseBtn" class="hg-close" title="Close the hourglass and carry on from where you were">Close</button>
+  </div>
+  <div class="break-modal" hidden>
     <div class="break-art" id="breakArt" aria-hidden="true"></div>
     <div class="break-head">
       <div class="break-ring-wrap">
@@ -82,7 +106,7 @@
         <b id="breakTime" class="break-time">0:30</b>
       </div>
       <div class="break-head-txt">
-        <h2 id="breakTitle" class="break-title">Micro break</h2>
+        <h2 id="breakTitle" class="break-title">Hourglass break</h2>
         <p id="breakLead" class="break-lead">A short rest for your ears and your embouchure.</p>
       </div>
     </div>
@@ -106,7 +130,1018 @@
   <p><button type="button" class="chip" id="lhClose">Close</button></p>
 </dialog>
 <div class="hint-bubble" id="navBubble" hidden></div>
-<script src="smooth.js?v=32"></script>
-<script src="shell.js?v=32"></script>
+<style>
+/* v33: hourglass break (from hourglass-timer.html), scoped to .hg-root, transparent background */
+.hg-root{ margin: 0; padding: 0; height: 100%; background: transparent; overflow: hidden; }
+.hg-root{ position: absolute; inset: 0; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.hg-root canvas{ display: block; position: absolute; inset: 0; }
+.hg-root #readout{
+    position: absolute; left: 50%;
+    font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+    letter-spacing: 0.06em;
+    color: rgba(236, 206, 140, 0.55); pointer-events: none;
+    text-shadow: 0 0 14px rgba(220, 170, 70, 0.25), 0 1px 2px rgba(0,0,0,0.85), 0 0 6px rgba(0,0,0,0.6);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+.hg-root #readout::after{ content: ' s'; font-size: 0.6em; opacity: 0.8; letter-spacing: 0; }
+.hg-root #controls{
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(5px, 1vw, 10px);
+    padding: 6px 8px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    box-sizing: border-box;
+    transition: opacity 0.9s ease, transform 0.9s ease;
+  }
+.hg-root #controls.hidden{ opacity: 0; transform: translateY(10px); pointer-events: none; }
+.hg-root button{
+    appearance: none; -webkit-appearance: none;
+    font-family: Georgia, 'Palatino Linotype', 'Times New Roman', serif;
+    font-size: clamp(12px, 1.8vh, 16px); letter-spacing: 0.05em;
+    color: rgba(232, 204, 142, 0.82);
+    background: rgba(24, 18, 10, 0.82);
+    border: 1px solid rgba(206, 164, 84, 0.55);
+    border-radius: 999px;
+    padding: 0.42em 0.9em; min-width: 4.2em;
+    cursor: pointer;
+    transition: background 0.2s, border-color 0.2s, color 0.2s;
+  }
+.hg-root button:hover{ background: rgba(80, 58, 24, 0.45); border-color: rgba(226, 186, 104, 0.6); color: #f6e2b0; }
+.hg-root button:focus-visible{ outline: 2px solid rgba(236, 200, 120, 0.7); outline-offset: 2px; }
+.hg-root button[aria-pressed="true"]{ border-color: rgba(236, 200, 120, 0.75); color: #f8e6b8; }
+.hg-root button[aria-pressed="false"]{ opacity: 0.6; }
+.hg-root #btnStart{ min-width: 5.6em; }
+.hg-root .icon-btn{
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 2.3em; height: 2.3em; min-width: 0 !important; padding: 0 !important;
+    border-color: rgba(206, 164, 84, 0.18) !important; background: rgba(30, 22, 12, 0.18) !important;
+    color: rgba(232, 204, 142, 0.6);
+  }
+.hg-root .icon-btn svg{ width: 1.15em; height: 1.15em; display: block; }
+.hg-root .icon-btn[aria-pressed="true"]{ color: rgba(248, 226, 170, 0.95); border-color: rgba(236, 200, 120, 0.55) !important; }
+.hg-root .icon-btn[aria-pressed="false"]{ opacity: 1; color: rgba(232, 204, 142, 0.38); }
+.hg-root .icon-btn .off-slash{ display: none; }
+.hg-root .icon-btn[aria-pressed="false"] .off-slash{ display: block; }
+@media (max-width: 460px) {.hg-root #controls{ gap: 5px; padding-left: 4px; padding-right: 4px; }
+.hg-root button{ font-size: 12px; padding: 0.4em 0.62em; min-width: 0; letter-spacing: 0.03em; }
+.hg-root #btnStart{ min-width: 0; }
+}
+</style>
+<script>
+
+/* ---------------- Gold-bead hourglass engine ---------------- */
+const HG = (() => {
+  // Geometry (design units)
+  const GEO = { YT: -360, YB: 360, RN: 22, RB: 200, PW: 1.6, YC: 330, R: 14, cone: 0, coneEnd: 70, blendEnd: 200 };
+  const DURATION = 40;
+  function RW(y) {
+    const t = Math.min(1, Math.abs(y) / GEO.YC);
+    return profile(y);
+  }
+
+  // Profile: straight-walled funnel (cone) from the neck up to |y| = coneEnd, then a smoothstep blend
+  // into the bulb curve by |y| = blendEnd.
+  function bulbShape(y) {
+    const t = Math.min(1, Math.abs(y) / GEO.YC);
+    const s = Math.sin(Math.PI / 2 * Math.pow(t, GEO.PW));
+    return GEO.RN + (GEO.RB - GEO.RN) * Math.pow(s, 0.85);
+  }
+  function profile(y) {
+    const bulb = bulbShape(y);
+    if (!GEO.cone) return bulb;
+    const ay = Math.abs(y);
+    const cone = GEO.RN + ay * Math.tan(GEO.cone * Math.PI / 180);
+    if (ay <= GEO.coneEnd) return cone;
+    if (ay >= GEO.blendEnd) return bulb;
+    let u = (ay - GEO.coneEnd) / (GEO.blendEnd - GEO.coneEnd);
+    u = u * u * (3 - 2 * u);
+    return cone * (1 - u) + bulb * u;
+  }
+  // Wall polyline: right side from top to bottom, sampled
+  const wall = [];
+  function rebuildWall() { wall.length = 0; for (let y = GEO.YT; y <= GEO.YB + 0.001; y += 6) wall.push({ x: RW(y), y }); }
+  rebuildWall();
+
+  // seeded rng for deterministic variation
+  function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  const P = {
+    gravity: 2600,
+    substeps: 4,
+    iterations: 10,
+    eBead: 0.38,
+    eWall: 0.35,
+    eFloor: 0.35,
+    bounceMin: 90,
+    friction: 0.12,
+    wallFriction: 0.08,
+    airDrag: 0.02,
+    releaseBoost: 60,
+    rollDamp: 7,
+    maxSpin: 14,          // rad/s cap (~2 turns per second)
+  };
+
+  let rng = mulberry32(1234);
+  let beads = [];
+  let N = 0;
+  let releasedCount = 0;
+  let releaseEvents = []; // sim times of releases
+  let gateClosed = true;
+
+  function makeBead(x, y) {
+    return { x, y, px: x, py: y, vx: 0, vy: 0, w: 0, ang: rng() * Math.PI * 2, released: false, shade: rng(), phase: rng() * Math.PI * 2, contacts: 0 };
+  }
+
+  function initialPositions() {
+    const r = GEO.R;
+    const dx = 2 * r * 1.03, dy = Math.sqrt(3) * r * 1.03;
+    const pos = [];
+    for (let row = 0, y = -r - 0.5; y > GEO.YT + r; row++, y -= dy) {
+      const off = (row % 2) ? dx / 2 : 0;
+      for (let x = -GEO.RB; x <= GEO.RB; x += dx) {
+        const xx = x + off;
+        if (Math.abs(xx) <= RW(y) - r * 1.02) pos.push({ x: xx, y });
+      }
+    }
+    return pos;
+  }
+
+  function reset() {
+    rebuildWall();
+    rng = mulberry32(1234);
+    beads = initialPositions().map(p => makeBead(p.x, p.y));
+    N = beads.length;
+    releasedCount = 0;
+    releaseEvents = [];
+    // settle
+    for (let i = 0; i < 90; i++) step(1 / 120, { gx: 0, gy: 1 }, false);
+    for (const b of beads) { b.vx = 0; b.vy = 0; }
+  }
+
+  // spatial hash
+  const cell = GEO.R * 2.2;
+  let grid = new Map();
+  function key(cx, cy) { return (cx + 4096) * 8192 + (cy + 4096); }
+  function buildGrid() {
+    grid.clear();
+    for (let i = 0; i < beads.length; i++) {
+      const b = beads[i];
+      const cx = Math.floor(b.x / cell), cy = Math.floor(b.y / cell);
+      const k = key(cx, cy);
+      let a = grid.get(k); if (!a) { a = []; grid.set(k, a); }
+      a.push(i);
+    }
+  }
+
+  // closest point on polyline walls; returns penetration resolution
+  function wallCollide(b, g) {
+    const r = GEO.R;
+    // side walls
+    // find segment near b.y
+    const side = b.x >= 0 ? 1 : -1;
+    let idx = Math.floor((b.y - GEO.YT) / 6);
+    idx = Math.max(0, Math.min(wall.length - 2, idx));
+    for (let s = Math.max(0, idx - 2); s <= Math.min(wall.length - 2, idx + 2); s++) {
+      const ax = side * wall[s].x, ay = wall[s].y;
+      const bx = side * wall[s + 1].x, by = wall[s + 1].y;
+      resolveSegment(b, ax, ay, bx, by, r, true);
+    }
+    // flat floor: the bottom cap's inner face is flat between the side walls
+    const flatHalf = RW(GEO.YB);
+    if (Math.abs(b.x) <= flatHalf && b.y + r > GEO.YB) {
+      b.y = GEO.YB - r;
+      if (b.vy > 0) { b.vy = -b.vy * (b.vy > P.bounceMin ? P.eFloor : 0); }
+      // floor friction with spin (tangent = +x, normal = -y): slip = vx - w*r
+      const vt = b.vx - r * b.w;
+      const jn = P.gravity / 120;
+      const jt = Math.max(-P.wallFriction * jn, Math.min(P.wallFriction * jn, -vt / 3));
+      b.vx += jt; b.w -= jt * r * INV_I;
+      b.contacts++;
+    }
+    // top cap (inner face)
+    if (b.y - r < GEO.YT) { b.y = GEO.YT + r; if (b.vy < 0) bounceY(b, P.eWall); }
+    // neck gate for unreleased beads: cannot cross y=0 downward
+    if (gateClosed && !b.released && b.y > -r && b.y < 0 + 3 * r) {
+      // only if near the neck horizontally
+      b.y = -r; if (b.vy > 0) bounceY(b, 0.05);
+    }
+  }
+  function bounceY(b, e) {
+    b.vy = -b.vy * e;
+    if (Math.abs(b.vy) < 25) b.vy = 0;
+  }
+
+  function resolveSegment(b, ax, ay, bx, by, r, inward) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = ((b.x - ax) * dx + (b.y - ay) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const qx = ax + dx * t, qy = ay + dy * t;
+    let nx = b.x - qx, ny = b.y - qy;
+    const d = Math.hypot(nx, ny);
+    if (d >= r) return;
+    if (d < 1e-6) { nx = -Math.sign(b.x || 1); ny = 0; } else { nx /= d; ny /= d; }
+    // ensure normal points inward (toward axis x=0): if normal points outward, the centre has crossed the wall
+    const pen = r - d;
+    b.x += nx * pen; b.y += ny * pen;
+    const tx = -ny, ty = nx;
+    const vn = b.vx * nx + b.vy * ny;
+    const vt = b.vx * tx + b.vy * ty - r * b.w; // contact-point slip (surface vel = -w*r*t)
+    if (vn < 0) {
+      const e = -vn > P.bounceMin ? P.eWall : 0;
+      const j = -(1 + e) * vn;
+      b.vx += j * nx; b.vy += j * ny;
+      const jt = Math.max(-P.wallFriction * j, Math.min(P.wallFriction * j, -vt / 3));
+      b.vx += jt * tx; b.vy += jt * ty;
+      b.w += jt * r * INV_I;
+      b.contacts++;
+    } else if (pen > 0.3 && Math.abs(vt) > 1) {
+      const jt = Math.max(-P.wallFriction * pen * 60, Math.min(P.wallFriction * pen * 60, -vt / 3));
+      b.vx += jt * tx * 0.5; b.vy += jt * ty * 0.5;
+      b.w += jt * r * INV_I * 0.5;
+      b.contacts++;
+    }
+  }
+
+  const INV_I = 1 / (0.5 * GEO.R * GEO.R); // 1 / moment of inertia for a solid disc of unit mass
+
+  function beadCollisions() {
+    const r = GEO.R, minD = 2 * r;
+    buildGrid();
+    for (let i = 0; i < beads.length; i++) {
+      const a = beads[i];
+      const cx = Math.floor(a.x / cell), cy = Math.floor(a.y / cell);
+      for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
+        const arr = grid.get(key(cx + ox, cy + oy)); if (!arr) continue;
+        for (const jdx of arr) {
+          if (jdx <= i) continue;
+          const b = beads[jdx];
+          let dx = b.x - a.x, dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= minD * minD || d2 === 0) continue;
+          const d = Math.sqrt(d2);
+          const nx = dx / d, ny = dy / d;
+          const pen = minD - d;
+          const corr = pen * 0.5 * 0.8;
+          a.x -= nx * corr; a.y -= ny * corr;
+          b.x += nx * corr; b.y += ny * corr;
+          const tx = -ny, ty = nx;
+          const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+          const vn = rvx * nx + rvy * ny;
+          // relative tangential velocity of the contact points (includes spin: surface velocity = -w * r * t)
+          const vt = rvx * tx + rvy * ty - r * (a.w + b.w);
+          if (vn < 0) {
+            const e = -vn > P.bounceMin ? P.eBead : 0;
+            const j = -(1 + e) * vn * 0.5;
+            a.vx -= j * nx; a.vy -= j * ny;
+            b.vx += j * nx; b.vy += j * ny;
+            // tangential friction impulse (effective mass 1/(0.5+0.5) + r^2 * 2 * INV_I = 3)
+            const jt = Math.max(-P.friction * j, Math.min(P.friction * j, -vt / 3));
+            a.vx -= jt * tx; a.vy -= jt * ty;
+            b.vx += jt * tx; b.vy += jt * ty;
+            a.w += jt * r * INV_I; b.w += jt * r * INV_I;
+            a.contacts++; b.contacts++;
+          } else if (pen > 0.3 && Math.abs(vt) > 1) {
+            // resting contact: small static friction so slow beads can roll without sliding
+            const jt = Math.max(-P.friction * pen * 60, Math.min(P.friction * pen * 60, -vt / 3));
+            a.vx -= jt * tx * 0.5; a.vy -= jt * ty * 0.5;
+            b.vx += jt * tx * 0.5; b.vy += jt * ty * 0.5;
+            a.w += jt * r * INV_I * 0.5; b.w += jt * r * INV_I * 0.5;
+            a.contacts++; b.contacts++;
+          }
+        }
+      }
+    }
+  }
+
+  function step(h, g, allowRelease, simTime) {
+    const sub = h / P.substeps;
+    for (let s = 0; s < P.substeps; s++) {
+      for (const b of beads) {
+        b.vx += g.gx * P.gravity * sub;
+        b.vy += g.gy * P.gravity * sub;
+        b.vx *= (1 - P.airDrag * sub); b.vy *= (1 - P.airDrag * sub);
+        b.x += b.vx * sub; b.y += b.vy * sub;
+        b.contacts = 0;
+      }
+      for (let it = 0; it < P.iterations; it++) {
+        beadCollisions();
+        for (const b of beads) wallCollide(b, g);
+      }
+      for (const b of beads) {
+        b.w *= Math.max(0, 1 - P.rollDamp * sub);
+        // visual spin limit: resting jitter must not make beads whirl (keeps the rolling calm and readable)
+        const wMax = P.maxSpin;
+        if (b.w > wMax) b.w = wMax; else if (b.w < -wMax) b.w = -wMax;
+        b.ang += b.w * sub;
+      }
+    }
+  }
+
+  function releaseOne(simTime) {
+    // choose unreleased bead nearest to the neck gate (lowest, closest to centre)
+    let best = null, bestScore = Infinity;
+    for (const b of beads) {
+      if (b.released || b.y > 0) continue;
+      const score = -b.y + Math.abs(b.x) * 0.6; // larger y (closer to neck) => smaller score
+      if (score < bestScore) { bestScore = score; best = b; }
+    }
+    if (!best) return false;
+    best.released = true;
+    best.vy += P.releaseBoost;
+    best.vx += (rng() - 0.5) * 10;
+    releasedCount++;
+    releaseEvents.push(simTime);
+    return true;
+  }
+
+  function countInTop() { let n = 0; for (const b of beads) if (b.y < 0) n++; return n; }
+
+  reset();
+  return { GEO, RW, DURATION, P, beads: () => beads, reset, step, releaseOne, countInTop, get N() { return N; }, get releasedCount() { return releasedCount; }, releaseEvents, wall,
+    setGate(v) { gateClosed = v; }, getGate() { return gateClosed; },
+    setBeads(arr) { beads = arr; N = arr.length; },
+    snapshot() { return beads.map(b => ({ x: b.x, y: b.y, vx: b.vx, vy: b.vy, released: b.released, shade: b.shade, phase: b.phase })); },
+  };
+})();
+
+
+
+/* ---------------- Renderer: background, brass frame, glass, gold beads ---------------- */
+const RENDER = (() => {
+  const G = HG.GEO;
+  const FR = { capHalf: 296, capTop: -432, capBot: 432, pillarX: 256, pillarR: 15, glassT: 7 };
+  const EXT = { halfW: 312, halfH: 440 };
+
+  // ---------- bead sprites ----------
+  const SPR = 96, SPR_R = 44; // sprite pixels, bead radius in sprite pixels
+  function makeBeadSprite(tone) {
+    const c = document.createElement('canvas'); c.width = SPR; c.height = SPR;
+    const g = c.getContext('2d');
+    const cx = SPR / 2, cy = SPR / 2, R = SPR_R;
+    let grd = g.createRadialGradient(cx - R * 0.35, cy - R * 0.38, R * 0.05, cx, cy, R * 1.02);
+    const stops = tone === 0
+      ? [[0, '#fff3c4'], [0.18, '#ffd766'], [0.45, '#f0b32e'], [0.75, '#c27f12'], [0.93, '#7d4c06'], [1, '#4a2c03']]
+      : tone === 1
+      ? [[0, '#fff6d2'], [0.16, '#ffe08a'], [0.42, '#f6bf3c'], [0.72, '#d08d15'], [0.9, '#8c580a'], [1, '#563204']]
+      : [[0, '#ffeab0'], [0.18, '#f8cc55'], [0.45, '#e2a324'], [0.75, '#b0730e'], [0.93, '#744606'], [1, '#422803']];
+    for (const [o, col] of stops) grd.addColorStop(o, col);
+    g.fillStyle = grd; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+    g.save(); g.beginPath(); g.arc(cx, cy, R, 0, 7); g.clip();
+    // warm reflected light at lower right
+    let rim = g.createRadialGradient(cx + R * 0.55, cy + R * 0.6, R * 0.1, cx + R * 0.55, cy + R * 0.6, R * 0.9);
+    rim.addColorStop(0, 'rgba(255,214,120,0.55)'); rim.addColorStop(0.5, 'rgba(255,190,80,0.18)'); rim.addColorStop(1, 'rgba(255,190,80,0)');
+    g.fillStyle = rim; g.fillRect(0, 0, SPR, SPR);
+    // dark edge for roundness
+    let edge = g.createRadialGradient(cx, cy, R * 0.84, cx, cy, R);
+    edge.addColorStop(0, 'rgba(60,30,0,0)'); edge.addColorStop(1, 'rgba(45,22,0,0.6)');
+    g.fillStyle = edge; g.fillRect(0, 0, SPR, SPR);
+    // faint surface mottling (rotates with the bead so rolling is visible)
+    const flecks = [[0.45, -0.2, 0.16, 1], [-0.1, 0.5, 0.13, 0], [0.25, 0.42, 0.1, 1], [-0.5, 0.15, 0.12, 0], [0.05, -0.55, 0.09, 1]];
+    for (const [fx, fy, fr, light] of flecks) {
+      const x = cx + fx * R, y = cy + fy * R;
+      const fg = g.createRadialGradient(x, y, 0, x, y, fr * R * 1.6);
+      if (light) { fg.addColorStop(0, 'rgba(255,236,170,0.30)'); fg.addColorStop(1, 'rgba(255,236,170,0)'); }
+      else { fg.addColorStop(0, 'rgba(110,62,4,0.26)'); fg.addColorStop(1, 'rgba(110,62,4,0)'); }
+      g.fillStyle = fg; g.beginPath(); g.arc(x, y, fr * R * 1.6, 0, 7); g.fill();
+    }
+    g.restore();
+    return c;
+  }
+  const sprites = [makeBeadSprite(0), makeBeadSprite(1), makeBeadSprite(2)];
+  function makeSpecSprite() {
+    const c = document.createElement('canvas'); c.width = SPR; c.height = SPR;
+    const g = c.getContext('2d');
+    const cx = SPR / 2, cy = SPR / 2, R = SPR_R;
+    g.save(); g.beginPath(); g.arc(cx, cy, R * 0.97, 0, 7); g.clip();
+    g.save(); g.translate(cx - R * 0.36, cy - R * 0.4); g.rotate(-0.6);
+    let sp = g.createRadialGradient(0, 0, 0, 0, 0, R * 0.34);
+    sp.addColorStop(0, 'rgba(255,255,250,0.98)'); sp.addColorStop(0.35, 'rgba(255,250,225,0.75)'); sp.addColorStop(1, 'rgba(255,245,210,0)');
+    g.fillStyle = sp; g.scale(1, 0.62); g.beginPath(); g.arc(0, 0, R * 0.34, 0, 7); g.fill();
+    g.restore();
+    g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(cx - R * 0.40, cy - R * 0.44, R * 0.07, 0, 7); g.fill();
+    g.restore();
+    return c;
+  }
+  const specSprite = makeSpecSprite();
+  const shadowSprite = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.beginPath(); g.ellipse(32, 32, 32, 32 * 0.9 / 0.98, 0, 0, 7); g.fill(); return c;
+  })();
+  // soft glow sprite for shimmer
+  const glow = (() => {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d');
+    const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    grd.addColorStop(0, 'rgba(255,244,200,1)'); grd.addColorStop(0.25, 'rgba(255,226,140,0.55)'); grd.addColorStop(1, 'rgba(255,200,90,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 64, 64); return c;
+  })();
+
+  // ---------- glass paths ----------
+  function traceSide(p, side, off, y0, y1, move) {
+    const step = 4;
+    if (y1 >= y0) { for (let y = y0; y <= y1 + 0.01; y += step) { const x = side * (HG.RW(y) + off); if (move && y === y0) p.moveTo(x, y); else p.lineTo(x, y); } }
+    else { for (let y = y0; y >= y1 - 0.01; y -= step) { const x = side * (HG.RW(y) + off); if (move && y === y0) p.moveTo(x, y); else p.lineTo(x, y); } }
+  }
+  let innerPath = new Path2D();
+  let outerPath = new Path2D();
+  function buildGlassPaths() {
+    innerPath = new Path2D();
+    traceSide(innerPath, 1, 0, G.YT, G.YB, true);
+    innerPath.lineTo(HG.RW(G.YB), G.YB);
+    traceSide(innerPath, -1, 0, G.YB, G.YT, false);
+    innerPath.closePath();
+    outerPath = new Path2D();
+    traceSide(outerPath, 1, FR.glassT, G.YT, G.YB, true);
+    traceSide(outerPath, -1, FR.glassT, G.YB, G.YT, false);
+    outerPath.closePath();
+  }
+  buildGlassPaths();
+
+  // ---------- static backdrop (background + glow) ----------
+  let backdrop = null, bdW = 0, bdH = 0, bdDpr = 0;
+  function buildBackdrop(w, h, dpr) {
+    backdrop = document.createElement('canvas'); backdrop.width = Math.round(w * dpr); backdrop.height = Math.round(h * dpr);
+    const g = backdrop.getContext('2d'); g.scale(dpr, dpr);
+    const base = g.createLinearGradient(0, 0, 0, h);
+    base.addColorStop(0, '#15100c'); base.addColorStop(0.5, '#0d0907'); base.addColorStop(1, '#060404');
+    g.fillStyle = base; g.fillRect(0, 0, w, h);
+    const warm = g.createRadialGradient(w / 2, h * 0.48, 10, w / 2, h * 0.48, Math.max(w, h) * 0.55);
+    warm.addColorStop(0, 'rgba(120,78,30,0.30)'); warm.addColorStop(0.45, 'rgba(70,42,16,0.12)'); warm.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = warm; g.fillRect(0, 0, w, h);
+    const vig = g.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.35, w / 2, h / 2, Math.max(w, h) * 0.8);
+    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(0,0,0,0.65)');
+    g.fillStyle = vig; g.fillRect(0, 0, w, h);
+    bdW = w; bdH = h; bdDpr = dpr;
+  }
+
+  // ---------- brass helpers ----------
+  function brassCylinder(g, x0, x1, y0, y1, vertical) {
+    // gradient across the width (x) giving a polished cylindrical look
+    const grd = g.createLinearGradient(x0, 0, x1, 0);
+    grd.addColorStop(0.00, '#3b2808');
+    grd.addColorStop(0.10, '#8a6420');
+    grd.addColorStop(0.24, '#f3dc98');
+    grd.addColorStop(0.34, '#fff4cc');
+    grd.addColorStop(0.46, '#d4aa52');
+    grd.addColorStop(0.66, '#9a7226');
+    grd.addColorStop(0.84, '#c99a42');
+    grd.addColorStop(1.00, '#3a2708');
+    g.fillStyle = grd; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+  function brassBand(g, x0, x1, y0, y1) {
+    const grd = g.createLinearGradient(0, y0, 0, y1);
+    grd.addColorStop(0, '#5a3e0c'); grd.addColorStop(0.25, '#e8cb7e'); grd.addColorStop(0.45, '#fff1bf');
+    grd.addColorStop(0.6, '#c99c44'); grd.addColorStop(0.85, '#7d5a18'); grd.addColorStop(1, '#3e2a06');
+    g.fillStyle = grd; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+  }
+
+  // wood/brass caps pre-rendered
+  let capsCanvas = null;
+  function buildCaps() {
+    buildGlassPaths();
+    const pad = 16;
+    const w = FR.capHalf * 2 + pad * 2, h = (FR.capBot - FR.capTop) + pad * 2;
+    capsCanvas = document.createElement('canvas'); capsCanvas.width = w * 2; capsCanvas.height = h * 2;
+    const g = capsCanvas.getContext('2d'); g.scale(2, 2); g.translate(FR.capHalf + pad, -FR.capTop + pad);
+    drawCap(g, true); drawCap(g, false);
+    drawPillar(g, -FR.pillarX); drawPillar(g, FR.pillarX);
+    capsCanvas._ox = FR.capHalf + pad; capsCanvas._oy = -FR.capTop + pad;
+  }
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  function drawCap(g, top) {
+    const x0 = -FR.capHalf, x1 = FR.capHalf;
+    const yOuter = top ? FR.capTop : FR.capBot;        // outer face
+    const yInner = top ? G.YT : G.YB;                  // face touching the glass
+    const yA = Math.min(yOuter, yInner), yB = Math.max(yOuter, yInner);
+    const hgt = yB - yA;
+    g.save();
+    // shadow under the cap
+    g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = 26; g.shadowOffsetY = top ? 10 : 14;
+    roundRect(g, x0, yA, x1 - x0, hgt, 12); g.fillStyle = '#1a0f08'; g.fill();
+    g.restore();
+    g.save();
+    roundRect(g, x0, yA, x1 - x0, hgt, 12); g.clip();
+    // walnut base
+    let wood = g.createLinearGradient(0, yA, 0, yB);
+    wood.addColorStop(0, '#5a3820'); wood.addColorStop(0.18, '#3e2515'); wood.addColorStop(0.55, '#2e1a0e'); wood.addColorStop(0.85, '#3a2213'); wood.addColorStop(1, '#1c0f08');
+    g.fillStyle = wood; g.fillRect(x0, yA, x1 - x0, hgt);
+    // grain lines
+    let seed = top ? 7 : 19;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 26; i++) {
+      const yy = yA + rnd() * hgt;
+      g.strokeStyle = rnd() > 0.5 ? 'rgba(120,78,42,0.22)' : 'rgba(10,5,2,0.35)';
+      g.lineWidth = 0.6 + rnd() * 1.6;
+      g.beginPath(); g.moveTo(x0, yy);
+      g.bezierCurveTo(x0 + 180, yy + (rnd() - 0.5) * 8, x1 - 180, yy + (rnd() - 0.5) * 8, x1, yy + (rnd() - 0.5) * 4);
+      g.stroke();
+    }
+    // horizontal sheen on the wood
+    let sheen = g.createLinearGradient(x0, 0, x1, 0);
+    sheen.addColorStop(0, 'rgba(0,0,0,0.45)'); sheen.addColorStop(0.25, 'rgba(255,210,150,0.08)'); sheen.addColorStop(0.5, 'rgba(255,220,170,0.03)'); sheen.addColorStop(0.8, 'rgba(0,0,0,0.15)'); sheen.addColorStop(1, 'rgba(0,0,0,0.5)');
+    g.fillStyle = sheen; g.fillRect(x0, yA, x1 - x0, hgt);
+    // brass inlay band near the outer edge
+    const bandH = 11;
+    if (top) brassBand(g, x0, x1, yA + 9, yA + 9 + bandH); else brassBand(g, x0, x1, yB - 9 - bandH, yB - 9);
+    // brass trim on the edge facing the glass
+    if (top) brassBand(g, x0, x1, yB - 7, yB); else brassBand(g, x0, x1, yA, yA + 7);
+    // outer edge highlight
+    g.strokeStyle = 'rgba(255,220,160,0.18)'; g.lineWidth = 1.5;
+    g.beginPath(); if (top) { g.moveTo(x0, yA + 1); g.lineTo(x1, yA + 1); } else { g.moveTo(x0, yB - 1); g.lineTo(x1, yB - 1); } g.stroke();
+    g.restore();
+    // outline
+    roundRect(g, x0, yA, x1 - x0, hgt, 12); g.strokeStyle = 'rgba(0,0,0,0.8)'; g.lineWidth = 2; g.stroke();
+  }
+  function drawPillar(g, xc) {
+    const y0 = G.YT - 2, y1 = G.YB + 2;
+    const R = FR.pillarR;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.6)'; g.shadowBlur = 18; g.shadowOffsetX = 6;
+    g.fillStyle = '#2a1c06'; g.fillRect(xc - R, y0, R * 2, y1 - y0);
+    g.restore();
+    g.save();
+    g.beginPath(); g.rect(xc - R, y0, R * 2, y1 - y0); g.clip();
+    brassCylinder(g, xc - R, xc + R, y0, y1);
+    g.restore();
+    // turned rings along the pillar
+    const rings = [-300, -250, 250, 300];
+    for (const yr of rings) {
+      const rr = R + 5, hh = 9;
+      g.save(); roundRect(g, xc - rr, yr - hh / 2, rr * 2, hh, 3); g.clip();
+      brassCylinder(g, xc - rr, xc + rr, yr - hh / 2, yr + hh / 2); g.restore();
+      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 1; roundRect(g, xc - rr, yr - hh / 2, rr * 2, hh, 3); g.stroke();
+    }
+    // collars where the pillar enters the caps
+    for (const yr of [G.YT + 8, G.YB - 8]) {
+      const rr = R + 8, hh = 16;
+      g.save(); roundRect(g, xc - rr, yr - hh / 2, rr * 2, hh, 4); g.clip();
+      brassCylinder(g, xc - rr, xc + rr, yr - hh / 2, yr + hh / 2); g.restore();
+      g.strokeStyle = 'rgba(0,0,0,0.6)'; g.lineWidth = 1.2; roundRect(g, xc - rr, yr - hh / 2, rr * 2, hh, 4); g.stroke();
+    }
+  }
+
+  // ---------- glass ----------
+  function drawGlassBack(g) {
+    // faint tint inside the glass
+    g.save(); g.clip(innerPath);
+    const t = g.createLinearGradient(-G.RB, 0, G.RB, 0);
+    t.addColorStop(0, 'rgba(150,190,220,0.07)'); t.addColorStop(0.3, 'rgba(180,210,235,0.025)'); t.addColorStop(0.7, 'rgba(160,200,230,0.02)'); t.addColorStop(1, 'rgba(140,180,215,0.08)');
+    g.fillStyle = t; g.fillRect(-G.RB - 20, G.YT, 2 * G.RB + 40, G.YB - G.YT);
+    g.restore();
+  }
+  function drawGlassFront(g, time) {
+    // glass wall thickness between outer and inner outlines
+    g.save();
+    g.clip(outerPath);
+    const wallGrad = g.createLinearGradient(-G.RB, 0, G.RB, 0);
+    wallGrad.addColorStop(0, 'rgba(210,235,255,0.55)'); wallGrad.addColorStop(0.08, 'rgba(170,205,235,0.18)'); wallGrad.addColorStop(0.5, 'rgba(170,205,235,0.0)');
+    wallGrad.addColorStop(0.92, 'rgba(170,205,235,0.14)'); wallGrad.addColorStop(1, 'rgba(220,240,255,0.45)');
+    g.fillStyle = wallGrad; g.fillRect(-G.RB - 30, G.YT - 5, 2 * G.RB + 60, G.YB - G.YT + 10);
+    g.restore();
+    // outlines
+    g.save();
+    g.lineJoin = 'round';
+    // v33: transparent background: a soft dark edge under the light outline keeps the glass readable on cream paper
+    g.strokeStyle = 'rgba(20,16,10,0.55)'; g.lineWidth = 5.2; g.stroke(outerPath);
+    g.strokeStyle = 'rgba(215,238,255,0.55)'; g.lineWidth = 2.2; g.stroke(outerPath);
+    g.strokeStyle = 'rgba(190,220,245,0.28)'; g.lineWidth = 1.4; g.stroke(innerPath);
+    g.restore();
+    // reflections: tapering curved streaks that follow the glass, bright in the middle and fading at the ends
+    g.save(); g.clip(innerPath);
+    const streak = (side, y0, y1, width, alpha, inset) => {
+      const n = 36;
+      const left = [], right = [];
+      for (let i = 0; i <= n; i++) {
+        const u = i / n;
+        const y = y0 + (y1 - y0) * u;
+        // taper: narrow at ends, full width in middle
+        const w = width * Math.pow(Math.sin(Math.PI * u), 0.7);
+        const x = side * (HG.RW(y) - inset);
+        left.push([x - w / 2, y]); right.push([x + w / 2, y]);
+      }
+      const p = new Path2D();
+      p.moveTo(left[0][0], left[0][1]);
+      for (const [x, y] of left) p.lineTo(x, y);
+      for (let i = right.length - 1; i >= 0; i--) p.lineTo(right[i][0], right[i][1]);
+      p.closePath();
+      const ya = Math.min(y0, y1), yb = Math.max(y0, y1);
+      const grd = g.createLinearGradient(0, ya, 0, yb);
+      grd.addColorStop(0, 'rgba(240,248,255,0)');
+      grd.addColorStop(0.25, 'rgba(240,248,255,' + alpha + ')');
+      grd.addColorStop(0.6, 'rgba(240,248,255,' + alpha * 0.8 + ')');
+      grd.addColorStop(1, 'rgba(240,248,255,0)');
+      g.fillStyle = grd; g.fill(p);
+    };
+    const drift = Math.sin(time * 0.3) * 3;
+    // main soft window reflection on the left of each bulb (halo + core)
+    streak(-1, -340, -90, 22, 0.07, 34);
+    streak(-1, -335 + drift, -110 + drift, 7, 0.34, 30);
+    streak(-1, 90, 340, 20, 0.06, 34);
+    streak(-1, 110 - drift, 335 - drift, 6.5, 0.26, 30);
+    // thin crisp highlight on the right
+    streak(1, -320, -150, 3, 0.22, 16);
+    streak(1, 150, 320, 3, 0.18, 16);
+    // broad soft sheen across the upper-left glass
+    const sh = g.createRadialGradient(-120, -240, 10, -120, -240, 260);
+    sh.addColorStop(0, 'rgba(220,240,255,0.08)'); sh.addColorStop(1, 'rgba(220,240,255,0)');
+    g.fillStyle = sh; g.fillRect(-G.RB - 10, G.YT, 2 * G.RB + 20, G.YB - G.YT);
+    g.restore();
+    // fresnel rim: bright inner edge of the glass on the lit (left) side, subtle on the right
+    g.save();
+    const rimPath = (side, off) => {
+      const p = new Path2D();
+      traceSide(p, side, off, G.YT + 2, G.YB - 2, true);
+      return p;
+    };
+    g.strokeStyle = 'rgba(225,242,255,0.34)'; g.lineWidth = 2.4; g.stroke(rimPath(-1, 2.5));
+    g.strokeStyle = 'rgba(225,242,255,0.16)'; g.lineWidth = 1.6; g.stroke(rimPath(1, 2.5));
+    g.restore();
+  }
+
+  // ---------- beads ----------
+  // 4-point star sparkle sprite for occasional glints
+  const star = (() => {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d');
+    g.translate(64, 64);
+    const ray = (len, wid, alpha) => {
+      const grd = g.createLinearGradient(0, -len, 0, len);
+      grd.addColorStop(0, 'rgba(255,240,190,0)'); grd.addColorStop(0.5, 'rgba(255,250,230,' + alpha + ')'); grd.addColorStop(1, 'rgba(255,240,190,0)');
+      g.fillStyle = grd; g.beginPath(); g.moveTo(0, -len); g.quadraticCurveTo(wid, 0, 0, len); g.quadraticCurveTo(-wid, 0, 0, -len); g.fill();
+    };
+    ray(60, 5, 0.9);
+    g.rotate(Math.PI / 2); ray(60, 5, 0.9);
+    const core = g.createRadialGradient(0, 0, 0, 0, 0, 18);
+    core.addColorStop(0, 'rgba(255,255,250,1)'); core.addColorStop(0.4, 'rgba(255,240,190,0.6)'); core.addColorStop(1, 'rgba(255,220,140,0)');
+    g.fillStyle = core; g.beginPath(); g.arc(0, 0, 18, 0, 7); g.fill();
+    return c;
+  })();
+
+  function drawBeads(g, beads, time, mirror) {
+    const r = G.R;
+    const size = (r * 2) * (SPR / (SPR_R * 2));
+    g.save(); g.clip(innerPath);
+    // contact shadows (pre-rendered sprite)
+    g.globalAlpha = 0.28;
+    for (const b of beads) {
+      const y = mirror ? -b.y : b.y;
+      g.drawImage(shadowSprite, b.x + r * 0.18 - r * 0.98, y + r * 0.28 - r * 0.9, r * 1.96, r * 1.8);
+    }
+    g.globalAlpha = 1;
+    // bodies rotate with the bead's spin (low-contrast surface mottling shows rolling);
+    // the shading stays soft so the fixed top-left light on the specular still reads correctly
+    for (const b of beads) {
+      const y = mirror ? -b.y : b.y;
+      const spr = sprites[Math.floor(b.shade * 3) % 3];
+      const ang = mirror ? -(b.ang || 0) : (b.ang || 0);
+      g.save(); g.translate(b.x, y); g.rotate(ang);
+      g.drawImage(spr, -size / 2, -size / 2, size, size);
+      g.restore();
+    }
+    // fixed specular highlight (light source stays put)
+    for (const b of beads) {
+      const y = mirror ? -b.y : b.y;
+      g.drawImage(specSprite, b.x - size / 2, y - size / 2, size, size);
+    }
+    // shimmer: gentle breathing glow plus rolling glints that flare as a bead turns
+    g.globalCompositeOperation = 'lighter';
+    for (const b of beads) {
+      const y = mirror ? -b.y : b.y;
+      const s = Math.sin(time * 1.7 + b.phase) * 0.5 + 0.5;
+      const tw = Math.pow(s, 6);
+      // rolling glint: highlight on the fleck when it passes the lit side (upper-left)
+      const ang = mirror ? -(b.ang || 0) : (b.ang || 0);
+      const gl = Math.pow(Math.max(0, Math.cos(ang + b.phase * 0.7 - 2.3)), 10);
+      const a = 0.04 + 0.42 * tw + 0.5 * gl;
+      const gs = r * (1.1 + 0.5 * tw + 0.4 * gl);
+      g.globalAlpha = Math.min(0.85, a);
+      g.drawImage(glow, b.x - r * 0.40 - gs / 2, y - r * 0.44 - gs / 2, gs, gs);
+      // occasional star sparkle on a few beads
+      const sp = Math.pow(Math.max(0, Math.sin(time * 0.9 + b.phase * 3.1)), 24) * Math.pow(Math.max(0, Math.sin(time * 0.37 + b.phase * 1.3)), 4);
+      if (sp > 0.02) {
+        const ss = r * (2.2 + 2.0 * sp);
+        g.globalAlpha = Math.min(0.9, sp * 1.2);
+        g.save(); g.translate(b.x - r * 0.38, y - r * 0.42); g.rotate(0.3);
+        g.drawImage(star, -ss / 2, -ss / 2, ss, ss);
+        g.restore();
+      }
+    }
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = 'source-over';
+    g.restore();
+  }
+
+  function drawScene(g, beads, time, mirror) {
+    drawGlassBack(g);
+    drawBeads(g, beads, time, mirror);
+    drawGlassFront(g, time);
+    if (capsCanvas) g.drawImage(capsCanvas, -capsCanvas._ox, -capsCanvas._oy, capsCanvas.width / 2, capsCanvas.height / 2);
+  }
+
+  return { FR, EXT, get innerPath() { return innerPath; }, buildBackdrop, buildCaps, drawScene,
+    getBackdrop: () => backdrop, backdropMatches: (w, h, dpr) => backdrop && bdW === w && bdH === h && bdDpr === dpr };
+})();
+
+
+
+/* ---------------- Timer logic, controls, main loop ---------------- */
+const APP = ((root) => {
+  root = root || document;
+  const canvas = root.querySelector('#c');
+  const ctx = canvas.getContext('2d');
+  const G = HG.GEO;
+  const BASE = HG.DURATION;          // the engine is tuned for 40 s
+  let DURATION = BASE;               // v33: chosen break length, 20–60 s
+  const speed = () => BASE / DURATION;   // simulation runs faster for shorter breaks, slower for longer ones
+
+  const S = {
+    mode: 'idle',          // idle | running | paused | finished
+    elapsed: 0,            // simulated seconds of the current run
+    released: 0,
+    flip: null,            // { t, dur, swapped }
+    visualTime: 0,
+    showSeconds: true,
+    chime: false,
+    finishedAt: -1,
+  };
+  root.__hg = S; if (root === document) window.__hg = S; // exposed for automated checks
+
+  // ---------- audio ----------
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx) { try { audioCtx = new (window.AudioContext || window['webkitAudioContext'])(); } catch (e) { audioCtx = null; } }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playChime() {
+    if (!S.chime) return;
+    ensureAudio(); if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    const partials = [[1046.5, 0.16, 2.6], [1318.5, 0.07, 2.2], [2093.0, 0.05, 1.6], [2637.0, 0.025, 1.2], [3136.0, 0.015, 0.9]];
+    for (const [f, a, d] of partials) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(a, now + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + d);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(now); o.stop(now + d + 0.05);
+    }
+  }
+
+  // ---------- run control ----------
+  const interval = () => BASE / HG.N;   // release schedule in simulation seconds
+  function resetRun() {
+    HG.reset();
+    S.elapsed = 0; S.released = 0; S.finishedAt = -1;
+  }
+  function start() {
+    if (S.flip) return;
+    ensureAudio();
+    if (S.mode === 'finished') resetRun();
+    S.mode = 'running';
+    updateButtons();
+  }
+  function pause() { if (S.mode === 'running') { S.mode = 'paused'; updateButtons(); } }
+  function toggleStart() { if (S.mode === 'running') pause(); else start(); }
+  function reset() {
+    if (S.flip) return;
+    resetRun(); S.mode = 'idle'; updateButtons();
+  }
+  function flip() {
+    if (S.flip) return;
+    ensureAudio();
+    S.flip = { t: 0, dur: 1.5, swapped: false };
+    updateButtons();
+  }
+
+  // physics stepping
+  const STEP = 1 / 120;
+  let acc = 0;
+  function simulate(dt) {
+    acc += dt;
+    let guard = 0;
+    while (acc >= STEP && guard < 48) {
+      {
+        const iv = interval();
+        while (S.released < HG.N && S.elapsed >= S.released * iv - 1e-9) {
+          // release schedule: bead k released at t = k * 40 / N (first immediately)
+          HG.releaseOne(S.elapsed); S.released++;
+        }
+      }
+      HG.step(STEP, { gx: 0, gy: 1 });
+      S.elapsed += STEP;
+      acc -= STEP; guard++;
+      if (S.elapsed >= BASE && S.finishedAt < 0) {
+        S.finishedAt = S.elapsed;
+        S.mode = 'finished';
+        playChime();
+        updateButtons();
+      }
+    }
+  }
+
+  // ---------- flip ----------
+  function easeInOut(u) { return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2; }
+  function updateFlip(dt) {
+    if (!S.flip) return 1;
+    S.flip.t += dt;
+    const u = Math.min(1, S.flip.t / S.flip.dur);
+    if (u >= 0.5 && !S.flip.swapped) {
+      S.flip.swapped = true;
+      resetRun();
+    }
+    if (u >= 1) {
+      S.flip = null;
+      S.mode = 'running';
+      updateButtons();
+      return 1;
+    }
+    return Math.cos(Math.PI * easeInOut(u));
+  }
+
+  // ---------- layout ----------
+  let dpr = 1, vw = 0, vh = 0, scale = 1, cx = 0, cy = 0;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    vw = root.clientWidth || window.innerWidth; vh = root.clientHeight || window.innerHeight;
+    canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
+    canvas.style.width = vw + 'px'; canvas.style.height = vh + 'px';
+    const ctl = root.querySelector('#controls');
+    const rootTop = (root instanceof Element) ? root.getBoundingClientRect().top : 0;
+    const controlsTop = (ctl.getBoundingClientRect().top - rootTop) || (vh - 60);
+    const readout = root.querySelector('#readout');
+    const landscape = vw > vh * 1.15;
+    const margin = 8;
+    if (landscape) {
+      // readout in the right-hand margin
+      scale = Math.min((vw - 16) / (RENDER.EXT.halfW * 2) * 0.86, (controlsTop - 16) / (RENDER.EXT.halfH * 2));
+      cx = vw / 2; cy = 8 + (controlsTop - 8) / 2;
+      const objRight = cx + RENDER.FR.capHalf * scale;
+      const fontPx = Math.max(20, Math.min(44, vh * 0.06));
+      readout.style.fontSize = fontPx + 'px';
+      readout.style.left = ((objRight + vw) / 2) + 'px';
+      readout.style.top = (cy - fontPx * 0.6) + 'px';
+      readout.style.transform = 'translateX(-50%)';
+    } else {
+      const reserve = Math.max(30, Math.min(52, vh * 0.045)); // room for the seconds readout under the base
+      scale = Math.min((vw - 16) / (RENDER.EXT.halfW * 2), (controlsTop - 2 * margin - reserve) / (RENDER.EXT.halfH * 2));
+      cx = vw / 2; cy = margin + (controlsTop - reserve - 2 * margin) / 2;
+      const objBottom = cy + RENDER.FR.capBot * scale;
+      const gap = controlsTop - objBottom;
+      const fontPx = Math.max(16, Math.min(34, gap * 0.5, vh * 0.04));
+      readout.style.fontSize = fontPx + 'px';
+      readout.style.left = '50%';
+      readout.style.top = ((objBottom + controlsTop) / 2) + 'px';
+      readout.style.transform = 'translate(-50%, -50%)';
+    }
+    if (!RENDER.backdropMatches(vw, vh, dpr)) RENDER.buildBackdrop(vw, vh, dpr);
+  }
+  window.addEventListener('resize', resize);
+  let ro = null;
+  if (typeof ResizeObserver !== 'undefined' && root instanceof Element) { ro = new ResizeObserver(() => resize()); ro.observe(root); }
+  document.addEventListener('fullscreenchange', resize);
+
+  // ---------- drawing ----------
+  function draw(scaleY) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);   // v33: transparent background, the app shows behind
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(scale, scale * scaleY);
+    const mirror = scaleY < 0;
+    RENDER.drawScene(ctx, HG.beads(), S.visualTime, mirror);
+    ctx.restore();
+    drawReadout();
+  }
+  const readout = root.querySelector('#readout');
+  function drawReadout() {
+    if (!S.showSeconds) { readout.style.display = 'none'; return; }
+    readout.style.display = '';
+    const rem = Math.max(0, DURATION - Math.min(S.elapsed, BASE) / speed());   // real seconds left
+    const txt = S.mode === 'finished' ? '0' : String(Math.ceil(rem - 1e-6));
+    if (readout.textContent !== txt) readout.textContent = txt;
+  }
+
+  // ---------- loop ----------
+  let last = performance.now();
+  function frame(now) {
+    let dt = (now - last) / 1000; last = now;
+    if (dt > 0.1) dt = 0.1;
+    S.visualTime += dt;
+    let scaleY = 1;
+    if (S.flip) {
+      scaleY = updateFlip(dt);
+    } else if (S.mode === 'running' || S.mode === 'finished') {
+      // after finishing, keep simulating so falling beads land and settle
+      if (S.mode === 'running' || (S.finishedAt >= 0 && S.elapsed < BASE + 3)) simulate(dt * speed());
+    }
+    draw(scaleY);
+    raf = requestAnimationFrame(frame);
+  }
+
+  // ---------- buttons ----------
+  const btnStart = root.querySelector('#btnStart');
+  const btnReset = root.querySelector('#btnReset');
+  const btnFlip = root.querySelector('#btnFlip');
+  const btnSecs = root.querySelector('#btnSecs');
+  const btnChime = root.querySelector('#btnChime');
+  const btnFull = root.querySelector('#btnFull');
+  function updateButtons() {
+    btnStart.textContent = S.mode === 'running' ? 'Pause' : (S.mode === 'paused' ? 'Resume' : 'Start');
+    btnStart.setAttribute('aria-label', btnStart.textContent);
+    btnSecs.setAttribute('aria-pressed', String(S.showSeconds));
+    btnChime.setAttribute('aria-pressed', String(S.chime));
+    showControls();
+  }
+  btnStart.addEventListener('click', () => { toggleStart(); btnStart.blur(); });
+  btnReset.addEventListener('click', () => { reset(); btnReset.blur(); });
+  btnFlip.addEventListener('click', () => { flip(); btnFlip.blur(); });
+  btnSecs.addEventListener('click', () => { S.showSeconds = !S.showSeconds; updateButtons(); btnSecs.blur(); });
+  btnChime.addEventListener('click', () => { S.chime = !S.chime; ensureAudio(); updateButtons(); btnChime.blur(); });
+  const fsEnabled = !!(document.fullscreenEnabled || document['webkitFullscreenEnabled']);
+  if (!fsEnabled) btnFull.style.display = 'none';
+  btnFull.addEventListener('click', () => {
+    const d = document, el = (root instanceof Element) ? root : d.documentElement;
+    try {
+      if (!d.fullscreenElement && !d['webkitFullscreenElement']) { (el.requestFullscreen || el['webkitRequestFullscreen']).call(el); }
+      else { (d.exitFullscreen || d['webkitExitFullscreen']).call(d); }
+    } catch (e) { /* fullscreen not permitted here */ }
+    btnFull.blur();
+  });
+  // ---------- minimal UI: controls fade away while running, come back on any activity ----------
+  const controls = root.querySelector('#controls');
+  let hideTimer = 0;
+  const HIDE_DELAY = 3500;
+  function showControls() {
+    controls.classList.remove('hidden');
+    clearTimeout(hideTimer);
+    if (S.mode === 'running') hideTimer = setTimeout(() => {
+      if (S.mode === 'running' && !controls.matches(':hover')) controls.classList.add('hidden');
+      else if (S.mode === 'running') showControls();
+    }, HIDE_DELAY);
+  }
+  const activityTarget = root instanceof Element ? root : window;
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) activityTarget.addEventListener(ev, showControls, { passive: true });
+
+  // tap on the hourglass flips it
+  let downX = 0, downY = 0, downT = 0;
+  canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; downT = performance.now(); });
+  canvas.addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+    if (moved > 12 || performance.now() - downT > 600) return;
+    const rect = root instanceof Element ? root.getBoundingClientRect() : { left: 0, top: 0 };
+    const lx = (e.clientX - rect.left - cx) / scale, ly = (e.clientY - rect.top - cy) / scale;
+    if (Math.abs(lx) <= RENDER.EXT.halfW && Math.abs(ly) <= RENDER.EXT.halfH) flip();
+  });
+  function onKey(e) {
+    if (e.repeat) return;
+    if (root instanceof Element && (root.hidden || root.offsetParent === null)) return;   // v33: only while the break is open
+    const t = e.target; if (t && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) return;
+    if (e.code === 'Space') { e.preventDefault(); toggleStart(); }
+    else if (e.key === 'r' || e.key === 'R') reset();
+    else if (e.key === 'f' || e.key === 'F') flip();
+  }
+  window.addEventListener('keydown', onKey);
+
+  let raf = 0;
+  function destroy() {
+    cancelAnimationFrame(raf);
+    window.removeEventListener('resize', resize);
+    document.removeEventListener('fullscreenchange', resize);
+    window.removeEventListener('keydown', onKey);
+    if (ro) ro.disconnect();
+    clearTimeout(hideTimer);
+    for (const ev of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) activityTarget.removeEventListener(ev, showControls);
+  }
+
+  function init() {
+    Object.assign(G, { cone: 16, coneEnd: 60, blendEnd: 260, RB: 220, RN: 22 });
+    HG.reset();
+    RENDER.buildCaps();
+    resize();
+    updateButtons();
+    raf = requestAnimationFrame(frame);
+  }
+  function setDuration(secs) {
+    const n = Math.max(20, Math.min(60, Math.round(+secs || BASE)));
+    if (n === DURATION) return;
+    const wasRunning = S.mode === 'running';
+    DURATION = n;
+    resetRun();
+    S.mode = 'idle';
+    updateButtons();
+    if (wasRunning) start();
+  }
+  return { init, destroy, S, start, pause, reset, flip, setDuration, getDuration: () => DURATION, toggleStart };
+});
+
+window.__bootHourglass = (root) => { const app = APP(root); app.init(); return app; };
+
+</script>
+<script src="smooth.js?v=33"></script>
+<script src="shell.js?v=33"></script>
 </body>
 </html>

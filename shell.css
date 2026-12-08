@@ -133,3 +133,14 @@ body[data-tab="log"] #breakOverlay{display:none !important}
 .break-blank{height:100%;min-height:8em}
 
 body.break-open .break-count{display:none !important}
+
+/* ===== v33: hourglass break replaces the micro break interlude ===== */
+.break-overlay.hg-break{background:transparent;padding:0;display:block}
+.break-overlay.hg-break .break-modal[hidden]{display:none !important}
+.hg-root .hg-close{
+  position:absolute;top:10px;right:12px;z-index:3;
+  font:700 12px/1 var(--narrow, 'News Cycle', sans-serif);letter-spacing:.1em;text-transform:uppercase;
+  color:#f6e2b0;background:rgba(24,18,10,.82);border:1px solid rgba(206,164,84,.55);border-radius:999px;
+  padding:.5em 1em;cursor:pointer;
+}
+.hg-root .hg-close:hover{background:#C8352A;border-color:#C8352A;color:#fff}

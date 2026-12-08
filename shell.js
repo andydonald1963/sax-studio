@@ -161,9 +161,20 @@
 
   // ---- Micro break (Practice and Transcribe only; hidden on the Log tab) ----
   const BREAKKEY = 'saxStudio.breakSecs';
+  // v33: the hourglass break is 20–60 s in 5 s steps, default 40. An older saved length (15 s, 1 min, 2 min) is moved to the nearest step.
+  const BREAK_CHOICES = ['20', '25', '30', '35', '40', '45', '50', '55', '60'];
+  const snapBreak = (v) => { const n = Math.round((+v || 40) / 5) * 5; return String(Math.max(20, Math.min(60, n))); };
+  let hgApp = null;
   const savedBreak = store.get(BREAKKEY);
-  if ($('breakSecs') && savedBreak && ['15', '30', '60', '120'].includes(savedBreak)) $('breakSecs').value = savedBreak;
-  if ($('breakSecs')) $('breakSecs').addEventListener('change', () => store.set(BREAKKEY, $('breakSecs').value));
+  if ($('breakSecs')) {
+    $('breakSecs').value = savedBreak ? (BREAK_CHOICES.includes(savedBreak) ? savedBreak : snapBreak(savedBreak)) : '40';
+    if (savedBreak && !BREAK_CHOICES.includes(savedBreak)) store.set(BREAKKEY, $('breakSecs').value);
+  }
+  if ($('breakSecs')) $('breakSecs').addEventListener('change', () => {
+    store.set(BREAKKEY, $('breakSecs').value);
+    if (hgApp) hgApp.setDuration(+$('breakSecs').value);
+    if (breakMode === 'run') { breakTotal = +$('breakSecs').value; breakEnds = Date.now() + breakTotal * 1000; }
+  });
   let breakTimer = null, breakEnds = 0, breakTotal = 30, breakMode = 'idle', breakHeld = false, breakChimed = false;
   let breakKind = 'rest', breakI = 0, chimeCtx = null;
   const RESTKEY = 'saxStudio.breakRest', KINDKEY = 'saxStudio.breakI';
@@ -231,7 +242,7 @@
     const rest = $('breakRest') && $('breakRest').checked;
     const kind = rest ? 'rest' : breakKind;
     breakKind = kind;
-    if (title) title.textContent = 'Micro break';
+    if (title) title.textContent = 'Hourglass break';
     if (kind === 'rest') {
       if (lead) lead.textContent = 'Just rest. Let the shoulders drop. The chime will call you back.';
       const d = document.createElement('div'); d.className = 'break-blank'; stage.appendChild(d);
@@ -330,7 +341,7 @@
       btn.title = 'Start again from where you were, after the break.';
     } else {
       if (count) { count.hidden = true; count.textContent = ''; }
-      btn.textContent = 'Micro break';
+      btn.textContent = 'Hourglass';
       btn.title = 'Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.';
       breakMode = 'idle';
     }
@@ -346,6 +357,8 @@
   }
   function tickBreak() {
     if (breakMode !== 'run') return;
+    // v33: with the hourglass, the break ends when its beads run out (so Pause on the hourglass also holds the break)
+    if (hgApp && hgApp.S.mode !== 'finished' && Date.now() >= breakEnds && Date.now() < breakEnds + 600000) { paintBreak(); return; }
     if (Date.now() >= breakEnds) { finishBreak(); return; }
     paintBreak();
   }
@@ -356,7 +369,7 @@
     post('practice', { type: 'sax:break-pause' });
     post('transcribe', { type: 'sax:break-pause' });
     breakHeld = true;   // always offer Resume; a frame with nothing held simply does nothing
-    const n = Math.max(1, Math.min(600, Math.round(secs != null ? +secs : +($('breakSecs') && $('breakSecs').value || 30))));
+    const n = Math.max(1, Math.min(600, Math.round(secs != null ? +secs : +($('breakSecs') && $('breakSecs').value || 40))));
     breakMode = 'run';
     breakTotal = n;
     breakEnds = Date.now() + n * 1000;
@@ -366,6 +379,12 @@
     clearInterval(breakTimer);
     breakTimer = setInterval(tickBreak, 200);
     paintBreak();
+    if (hgApp) {
+      hgApp.setDuration(breakTotal);
+      hgApp.reset();
+      hgApp.start();
+      watchHourglass();
+    }
   }
   function finishBreak() {
     clearInterval(breakTimer); breakTimer = null;
@@ -387,6 +406,24 @@
     breakMode = 'idle';
     paintBreak();
   }
+  // v33: the gold-bead hourglass replaces the micro break interlude
+  if ($('hgRoot') && window.__bootHourglass) {
+    try { hgApp = window.__bootHourglass($('hgRoot')); } catch (e) { hgApp = null; }
+    if (hgApp && $('breakSecs')) hgApp.setDuration(+$('breakSecs').value);
+  }
+  let hgWatch = null;
+  function watchHourglass() {
+    clearInterval(hgWatch);
+    hgWatch = setInterval(() => {
+      if (!hgApp) return;
+      if (breakMode === 'run' && hgApp.S.mode === 'finished') { clearInterval(hgWatch); finishBreak(); }
+      else if (breakMode !== 'run') clearInterval(hgWatch);
+    }, 150);
+  }
+  if ($('hgCloseBtn')) $('hgCloseBtn').addEventListener('click', () => {
+    if (breakMode === 'run') endBreak();
+    resumeBreak();
+  });
   if ($('breakBtn')) $('breakBtn').addEventListener('click', () => {
     if (breakMode === 'idle') startBreak();
     else if (breakMode === 'run') endBreak();
