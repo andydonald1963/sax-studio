@@ -144,3 +144,40 @@ body.break-open .break-count{display:none !important}
   padding:.5em 1em;cursor:pointer;
 }
 .hg-root .hg-close:hover{background:#C8352A;border-color:#C8352A;color:#fff}
+
+/* ===== v37: flat, cut-paper hourglass (Saul Bass style) in a small cream card; transparent backdrop ===== */
+.hg-root #c[hidden]{display:none !important}
+.hg-root .hg-card{
+  position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:clamp(220px, 30vh, 330px); box-sizing:border-box;
+  background:#F3ECD9; border:2px solid #1b1a17; border-radius:2px;
+  box-shadow:6px 6px 0 rgba(27,26,23,.35);
+  padding:10px 14px 12px; display:flex; flex-direction:column; align-items:center; gap:4px;
+  z-index:2;
+}
+.hg-root .hg-title{
+  font-family:'League Gothic','News Cycle',sans-serif; font-weight:400; text-transform:uppercase;
+  letter-spacing:.16em; font-size:clamp(22px,4vh,34px); line-height:1; color:#1b1a17;
+}
+.hg-root .hg-svg{ display:block; width:72%; height:auto; cursor:pointer; }
+.hg-root .hg-glass{ fill:#E7DDC3; }
+.hg-root .hg-sand{ fill:#C8352A; }
+.hg-root .hg-outline{ fill:none; stroke:#1b1a17; stroke-width:4; stroke-linejoin:round; }
+.hg-root .hg-cap{ fill:#1b1a17; }
+.hg-root .hg-stream{ stroke:#C8352A; stroke-width:2.2; stroke-dasharray:3 4; stroke-linecap:round; animation:hgFlow .6s linear infinite; }
+@keyframes hgFlow{ to { stroke-dashoffset:-7; } }
+.hg-root #readout{
+  position:static !important; transform:none !important; left:auto !important; top:auto !important;
+  font-family:'League Gothic','News Cycle',sans-serif !important; color:#1b1a17 !important; text-shadow:none !important;
+  font-size:clamp(30px,6vh,52px) !important; letter-spacing:.04em; line-height:1;
+}
+.hg-root #controls{ position:static !important; padding:4px 0 0 !important; opacity:1 !important; transform:none !important; pointer-events:auto !important; }
+.hg-root #controls.hidden{ opacity:1 !important; transform:none !important; }
+.hg-root button{
+  font-family:'News Cycle',sans-serif !important; font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+  color:#1b1a17 !important; background:transparent !important; border:1.5px solid #1b1a17 !important; border-radius:0 !important;
+}
+.hg-root button:hover{ background:#1F7F86 !important; border-color:#1F7F86 !important; color:#fff !important; }
+.hg-root .icon-btn{ border-color:#1b1a17 !important; color:#1b1a17 !important; }
+.hg-root .hg-close{ color:#1b1a17; background:#F3ECD9; border:1.5px solid #1b1a17; border-radius:0; }
+@media (prefers-reduced-motion: reduce){ .hg-root .hg-stream{ animation:none; } }

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=36">
-<link rel="stylesheet" href="style.css?v=36">
+<link rel="stylesheet" href="fonts.css?v=37">
+<link rel="stylesheet" href="style.css?v=37">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -299,11 +299,6 @@
       <summary><span class="acc-label">Drums</span><span class="acc-val" data-acc="acc-drums"></span><span class="acc-caret" aria-hidden="true">▾</span></summary>
       <div class="acc-body">
     <section class="card scalebar side-group drums-group" aria-label="Drums">
-      <div class="ctl drum-select">
-      <label for="drumSel" title="Style of the drum groove">Drum style</label>
-      <select id="drumSel" class="mini" aria-label="Drum style" title="Style of the drum groove"></select>
-    </div>
-      <div class="ctl"><label class="switch" title="Play the drum groove along with the music"><input type="checkbox" id="drumsOn" title="Play the drum groove along with the music"> <span>Drums while playing</span></label></div>
       <div class="ctl vol-row"><label for="drumVol" class="ctl-label" title="How loud the drums are">Drum volume</label>
           <input id="drumVol" type="range" min="-30" max="6" step="1" value="-6" title="How loud the drums are"></div>
       <div class="ctl"><button id="drumsBtn" class="pill" title="Play just the drum groove, without the sax">▶ Drums only</button> <span class="small" id="drumNote"></span></div>
@@ -361,6 +356,7 @@
       </div>
       <div class="ctl" id="bannerPlayCtl">
         <label class="switch" title="When Play starts, hide the banner so the stave and the circle of fifths get the space; when you stop, the banner comes back as it was"><input type="checkbox" id="bannerPlayOff" checked> <span>Hide the banner while playing</span></label>
+        <button type="button" id="bannerToggle" class="banner-toggle" aria-pressed="false" title="Hide the banner so the practice area gets the space (the circle of fifths stays on the right)"><span class="bt-ico" aria-hidden="true">⤢</span><span class="bt-label">Full screen</span></button>
       </div>
     </section>
       </div>
@@ -484,10 +480,10 @@
     <span class="cat-box">NS–7101</span>
     <span class="stereo-wide">Stereo</span>
     <div class="status-wrap c-status">
-      <div id="status" class="status loading" role="status">Loading sax samples…</div>
-      <button type="button" id="audioState" class="audio-state off" title="Audio engine state – click to enable sound and play a test tone">🔇 Sound: off</button>
+      
+      
     </div>
-    <button type="button" id="bannerToggle" class="banner-toggle" aria-pressed="false" title="Hide the banner so the practice area gets the space (the circle of fifths stays on the right)"><span class="bt-ico" aria-hidden="true">⤢</span><span class="bt-label">Full screen</span></button>
+    
     <div class="nightside-box">
       <span class="nightside-name">Nightside</span>
       <span class="nightside-prod">Jazz Learning Records</span>
@@ -515,6 +511,8 @@
   </div>
   <div class="c-tuner" id="tunerRibbon" role="group" aria-label="Tuner">
     <label class="switch tn-toggle" title="Listen through your microphone and show the note you are playing, in written tenor pitch"><input type="checkbox" id="tunerOn" title="Listen through your microphone and show the note you are playing, in written tenor pitch"> <span>Tuner: listen to my sax</span></label>
+    <button type="button" id="audioState" class="audio-state off" title="Audio engine state – click to enable sound and play a test tone">🔇 Sound: off</button>
+    <div id="status" class="status loading" role="status">Loading sax samples…</div>
     <span class="tn-note" id="tunerNote" title="The note you are playing, written for tenor sax">–</span>
     <span class="tn-concert" id="tunerConcert" title="The same note at concert pitch (what a piano would call it) and its frequency"></span>
     <div class="tn-meter" id="tunerMeter" title="How far off the note you are: left is flat, right is sharp, the green middle is in tune (within about 10 cents)">
@@ -584,7 +582,13 @@
             <option value="8">2 bars (8 clicks)</option>
           </select>
         </div>
-      <button id="tapBtn" class="pill" title="Tap this button in time to set the tempo">Tap tempo</button>
+      <div class="ctl chip drums-click" id="drumsClick" title="Drums and click: drum groove, metronome and beat accents">
+        <span class="dc-k">Drums &amp; click</span>
+        <div class="ctl"><label class="switch" title="Play the drum groove along with the music"><input type="checkbox" id="drumsOn" title="Play the drum groove along with the music"> <span>Drums while playing</span></label></div>
+        <div class="ctl drum-select">
+        <label for="drumSel" title="Style of the drum groove">Drum style</label>
+        <select id="drumSel" class="mini" aria-label="Drum style" title="Style of the drum groove"></select>
+      </div>
       <span class="rail-metro"><span id="beatLight" class="beat-light" aria-hidden="true" title="Flashes on each beat; 1 is the first beat of the bar">1</span>
         <label class="switch sleeve-metro"><input type="checkbox" id="metroOn" title="Play a click on every beat while the music plays"> <span>Metronome</span></label></span>
       <div class="ctl chip scale-only tools-scale" hidden>
@@ -595,6 +599,8 @@
           <select class="mini ba-presets" id="beatAccentPresets" aria-label="Accent presets" title="Accent presets: None, Backbeat (2 &amp; 4), Off-beats, Downbeat (1), Charleston (1 and the &quot;and&quot; of 2)"></select>
         </div>
       </div>
+      </div>
+      <button id="tapBtn" class="pill" title="Tap this button in time to set the tempo">Tap tempo</button>
       <div class="ctl chip scale-only tools-scale" hidden><label class="switch" id="startRootCtl" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"><input type="checkbox" id="startRoot" title="Begin the exercise on the scale&#39;s root note (its lowest one in the tenor range) instead of the lowest playable note; the notes below the root still come on the way down"> <span>Start on root note</span></label></div>
       <div class="ctl pattern-bar" id="patternBar"><label for="patternPick" class="pb-k" title="Choose how the scale is played. The stave keeps showing the plain scale; the pattern is drawn on it.">Pattern</label>
         <select id="patternPick" class="mini" title="Choose how the scale is played. Straight scale plays it note by note. The stave keeps showing the plain scale, with the pattern drawn on it."></select>
@@ -733,7 +739,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=36"></script>
+<script src="../smooth.js?v=37"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -821,9 +827,9 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=36"></script>
-<script src="scale-playlist.js?v=36"></script>
-<script src="longtones.js?v=36"></script>
+<script src="app.js?v=37"></script>
+<script src="scale-playlist.js?v=37"></script>
+<script src="longtones.js?v=37"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -906,8 +912,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=36"></script>
-<script src="bridge.js?v=36"></script>
+<script src="help.js?v=37"></script>
+<script src="bridge.js?v=37"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.

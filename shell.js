@@ -242,7 +242,7 @@
     const rest = $('breakRest') && $('breakRest').checked;
     const kind = rest ? 'rest' : breakKind;
     breakKind = kind;
-    if (title) title.textContent = 'Hourglass break';
+    if (title) title.textContent = 'Micro break';
     if (kind === 'rest') {
       if (lead) lead.textContent = 'Just rest. Let the shoulders drop. The chime will call you back.';
       const d = document.createElement('div'); d.className = 'break-blank'; stage.appendChild(d);
@@ -341,7 +341,7 @@
       btn.title = 'Start again from where you were, after the break.';
     } else {
       if (count) { count.hidden = true; count.textContent = ''; }
-      btn.textContent = 'Hourglass';
+      btn.textContent = 'Micro break';
       btn.title = 'Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.';
       breakMode = 'idle';
     }

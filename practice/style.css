@@ -3813,3 +3813,61 @@ body.sleeve-a3 #patternBar .pb-note:empty { display: none; }
 .beat-accents button { padding: 3px 2px; min-width: 15px; }
 .beat-accents .ba-grid button.ba-and { min-width: 15px; }
 .beat-accents select.ba-presets { max-width: 6.6rem; }
+
+/* ===== v37: the thin top status strip is hidden on Practice; its controls move to the tuner row and Settings ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-top { display: none !important; }
+}
+body.sleeve-a3 .c-top { display: none !important; }
+/* Sound on/off: a small icon toggle in the tuner row. The ready/loading status is a small dot on it. */
+#tunerRibbon #audioState {
+  position: relative; flex: 0 0 auto !important; width: 2.1rem; min-width: 2.1rem; height: 1.7rem; padding: 0 !important;
+  font-size: 0 !important; line-height: 1; border-radius: 999px; border: 1.5px solid #1b1a17; background: #EEE7D5; cursor: pointer;
+}
+#tunerRibbon #audioState::before { content: '🔇'; font-size: .95rem; }
+#tunerRibbon #audioState.on::before { content: '🔊'; }
+#tunerRibbon #audioState::after {
+  content: ''; position: absolute; right: -2px; top: -2px; width: .5rem; height: .5rem; border-radius: 50%;
+  background: #3EAE48; border: 1px solid #1b1a17;
+}
+#tunerRibbon:has(#status.loading) #audioState::after { background: #E0A526; animation: v37pulse 1s ease-in-out infinite; }
+#tunerRibbon:has(#status.error) #audioState::after { background: #C8352A; }
+@keyframes v37pulse { 50% { opacity: .35; } }
+#tunerRibbon > #status { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip: rect(0 0 0 0) !important; white-space: nowrap; }
+/* Show banner / Full screen now lives in Settings */
+#bannerPlayCtl #bannerToggle { display: inline-flex; align-items: center; gap: .3rem; margin-top: .35rem; }
+
+/* ===== v37: the keyboard is the width of the stave area (it no longer runs under the circle rail) ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 > .keys-card { grid-column: 1 !important; }
+}
+/* ===== v37: bigger tuner meter and note readout, using the height freed by the hidden top strip ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  .cover59 .c-tuner .tn-meter { height: 5cqw !important; flex: 1 1 30cqw !important; width: 30cqw !important; max-width: 44rem !important; }
+  .cover59 .c-tuner .tn-needle { width: .45cqw !important; margin-left: -.225cqw !important; }
+  .cover59 .c-tuner .tn-note { font-size: 2.8rem !important; width: 7cqw !important; }
+  .cover59 .c-tuner > :not(.tn-meter) { height: 5.6cqw !important; }
+  .cover59 .c-tuner .tn-concert, .cover59 .c-tuner .tn-msg { line-height: 5.6cqw !important; }
+  .cover59 .c-tuner .tn-cents { font-size: 1.25rem !important; }
+  .cover59 .c-tuner .tn-lab { font-size: .7rem; }
+}
+/* v37: no jitter when the tuner text changes: fixed slots, tabular figures */
+.cover59 .c-tuner .tn-note, .cover59 .c-tuner .tn-concert, .cover59 .c-tuner .tn-cents { font-variant-numeric: tabular-nums; font-feature-settings: 'tnum' 1; white-space: nowrap; overflow: hidden; }
+.cover59 .c-tuner .tn-cents { width: 5.6cqw !important; min-width: 3.4rem !important; text-align: right; }
+.cover59 .c-tuner .tn-concert { width: 16cqw !important; min-width: 9rem !important; }
+
+/* ===== v37: "Drums & click" group on the main controls: drums on/off, drum style, metronome, beat accents ===== */
+#drumsClick { display: inline-flex; align-items: center; gap: .35rem; flex-wrap: nowrap; padding: .1rem .4rem; border: 1.5px solid #1b1a17; background: rgba(243,236,217,.55); }
+#drumsClick > .dc-k { font: 700 .66rem/1 'News Cycle', var(--narrow), sans-serif; letter-spacing: .1em; text-transform: uppercase; color: #1b1a17; white-space: nowrap; }
+#drumsClick .drum-select > label { display: none; }
+#drumsClick > .ctl, #drumsClick > .rail-metro { margin: 0; display: inline-flex; align-items: center; gap: .25rem; }
+#drumsClick .rail-metro { gap: .25rem; }
+/* v37: the cents meter takes the spare room in the tuner row (wider), the status message gives way */
+@media (min-width: 861px) and (min-height: 540px) {
+  .cover59 .c-tuner > .tn-meter { flex: 6 1 30cqw !important; width: auto !important; max-width: none !important; }
+  .cover59 .c-tuner > .tn-msg { flex: 0.3 1 0 !important; width: auto !important; min-width: 0 !important; }
+  .cover59 .c-tuner > .tn-toggle { width: auto !important; }
+}
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 .c-tuner { height: 6.2cqw !important; }
+}

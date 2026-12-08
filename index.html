@@ -14,8 +14,8 @@
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="practice/fonts.css?v=36">
-<link rel="stylesheet" href="shell.css?v=36">
+<link rel="stylesheet" href="practice/fonts.css?v=37">
+<link rel="stylesheet" href="shell.css?v=37">
 </head>
 <body>
 <nav class="topbar" aria-label="Sections">
@@ -27,7 +27,7 @@
   </div>
   <div class="nav-right">
     <div class="break-ctl" id="breakCtl">
-      <select id="breakSecs" title="How long the hourglass break lasts: 20 to 60 seconds, in 5-second steps. The beads run out exactly at the chosen time.">
+      <select id="breakSecs" title="Micro break length: 20 to 60 seconds, in 5-second steps. The sand runs out exactly at the chosen time.">
         <option value="20">20 s</option>
         <option value="25">25 s</option>
         <option value="30">30 s</option>
@@ -39,7 +39,7 @@
         <option value="60">60 s</option>
       </select>
       <b id="breakCount" class="break-count" hidden>0:30</b>
-      <button type="button" id="breakBtn" class="break-btn" title="Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.">Hourglass</button>
+      <button type="button" id="breakBtn" class="break-btn" title="Pause whatever is playing for a short rest. A full-panel interlude opens, with a countdown, then a chime, and you can press Resume.">Micro break</button>
     </div>
     <span class="nav-note" id="navNote" aria-live="polite"></span>
     <label class="hints-tog" title="When ticked, hovering over a control shows a short explanation"><input type="checkbox" id="navHints"> Hints</label>
@@ -47,8 +47,8 @@
   </div>
 </nav>
 <main class="stage">
-  <iframe id="framePractice" class="pane" src="practice/index.html?v=36" title="Practice" allow="microphone; autoplay"></iframe>
-  <iframe id="frameTranscribe" class="pane" data-src="transcribe/index.html?v=36" title="Transcribe" allow="microphone; autoplay"></iframe>
+  <iframe id="framePractice" class="pane" src="practice/index.html?v=37" title="Practice" allow="microphone; autoplay"></iframe>
+  <iframe id="frameTranscribe" class="pane" data-src="transcribe/index.html?v=37" title="Transcribe" allow="microphone; autoplay"></iframe>
   <section id="logPane" class="pane log-pane" aria-label="Practice log">
     <div class="log-main">
       <header class="log-head">
@@ -75,11 +75,33 @@
     </aside>
   </section>
 </main>
-<div id="breakOverlay" class="break-overlay hg-break" hidden role="dialog" aria-modal="true" aria-label="Hourglass break">
+<div id="breakOverlay" class="break-overlay hg-break" hidden role="dialog" aria-modal="true" aria-label="Micro break">
   <div class="hg-root" id="hgRoot">
-<canvas id="c" aria-label="Hourglass filled with gold beads. Tap it to flip."></canvas>
-<div id="readout" aria-live="off">40</div>
-<div id="controls">
+<canvas id="c" aria-label="Hourglass filled with gold beads. Tap it to flip." hidden></canvas>
+    <!-- v37: flat, cut-paper hourglass in the sleeve style (cream card, black frame, red sand) -->
+    <div class="hg-card" id="hgCard">
+      <div class="hg-title" id="hgTitle">Micro break</div>
+      <svg class="hg-svg" id="hgSvg" viewBox="0 0 200 250" role="img" aria-label="Flat hourglass: the sand runs from the top into the bottom. Tap it to flip.">
+        <defs>
+          <clipPath id="hgClipTop"><path d="M36 22 L164 22 L108 120 Q100 128 92 120 Z"/></clipPath>
+          <clipPath id="hgClipBot"><path d="M92 130 Q100 122 108 130 L164 228 L36 228 Z"/></clipPath>
+        </defs>
+        <g clip-path="url(#hgClipTop)">
+          <rect class="hg-glass" x="0" y="0" width="200" height="250"/>
+          <path class="hg-sand" id="hgSandTop" d="M20 40 Q60 34 100 40 T180 40 L180 126 L20 126 Z"/>
+        </g>
+        <g clip-path="url(#hgClipBot)">
+          <rect class="hg-glass" x="0" y="0" width="200" height="250"/>
+          <path class="hg-sand" id="hgSandBot" d="M20 228 Q70 214 100 222 T180 228 L180 250 L20 250 Z"/>
+        </g>
+        <line class="hg-stream" id="hgStream" x1="100" y1="112" x2="100" y2="224"/>
+        <path class="hg-outline" d="M36 22 L164 22 L108 120 Q100 128 92 120 Z"/>
+        <path class="hg-outline" d="M92 130 Q100 122 108 130 L164 228 L36 228 Z"/>
+        <rect class="hg-cap" x="22" y="6" width="156" height="16"/>
+        <rect class="hg-cap" x="22" y="228" width="156" height="16"/>
+      </svg>
+      <div id="readout" aria-live="off">40</div>
+      <div id="controls">
   <button id="btnStart" type="button">Start</button>
   <button id="btnReset" type="button">Reset</button>
   <button id="btnFlip" type="button">Flip</button>
@@ -93,6 +115,8 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>
   </button>
 </div>
+    </div>
+
     <button type="button" id="hgCloseBtn" class="hg-close" title="Close the hourglass and carry on from where you were">Close</button>
   </div>
   <div class="break-modal" hidden>
@@ -106,7 +130,7 @@
         <b id="breakTime" class="break-time">0:30</b>
       </div>
       <div class="break-head-txt">
-        <h2 id="breakTitle" class="break-title">Hourglass break</h2>
+        <h2 id="breakTitle" class="break-title">Micro break</h2>
         <p id="breakLead" class="break-lead">A short rest for your ears and your embouchure.</p>
       </div>
     </div>
@@ -920,7 +944,16 @@ const APP = ((root) => {
   const STEP = 1 / 120;
   let acc = 0;
   function simulate(dt) {
-    acc += dt;
+    // v37: flat SVG hourglass instead of the gold-bead physics (light on the Tab A7): just keep the clock.
+    acc = 0;
+    S.elapsed += dt;
+    if (S.elapsed >= BASE && S.finishedAt < 0) {
+      S.finishedAt = S.elapsed;
+      S.mode = 'finished';
+      playChime();
+      updateButtons();
+    }
+    return;
     let guard = 0;
     while (acc >= STEP && guard < 48) {
       {
@@ -1004,7 +1037,33 @@ const APP = ((root) => {
   document.addEventListener('fullscreenchange', resize);
 
   // ---------- drawing ----------
+  // v37: flat hourglass. Top sand level falls from y=30 (full) to the neck (y=118); the bottom pile rises from
+  // y=228 to y=150. Both follow the share of the break that has passed.
+  const flat = {
+    top: root.querySelector('#hgSandTop'), bot: root.querySelector('#hgSandBot'), stream: root.querySelector('#hgStream'),
+    svg: root.querySelector('#hgSvg'), card: root.querySelector('#hgCard'),
+  };
+  function drawFlat() {
+    if (!flat.top) return;
+    const prog = S.mode === 'finished' ? 1 : Math.max(0, Math.min(1, S.elapsed / BASE));
+    const topY = 30 + prog * 88;
+    flat.top.setAttribute('transform', `translate(0 ${topY.toFixed(2)})`);
+    const botY = 228 - prog * 78;
+    flat.bot.setAttribute('transform', `translate(0 ${(botY - 228).toFixed(2)})`);
+    const flowing = S.mode === 'running' && prog < 1 && !S.flip;
+    flat.stream.style.display = flowing ? '' : 'none';
+    flat.stream.setAttribute('y2', (botY + 2).toFixed(2));
+    if (flat.svg) {
+      const sy = S.flip ? Math.abs(updateFlipScale) < 0.02 ? 0.02 * Math.sign(updateFlipScale || 1) : updateFlipScale : 1;
+      flat.svg.style.transform = sy === 1 ? '' : `scaleY(${sy.toFixed(3)})`;
+    }
+  }
+  let updateFlipScale = 1;
   function draw(scaleY) {
+    updateFlipScale = scaleY;
+    drawFlat();
+    drawReadout();
+    return;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, canvas.width, canvas.height);   // v33: transparent background, the app shows behind
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1087,6 +1146,7 @@ const APP = ((root) => {
   for (const ev of ['pointermove', 'pointerdown', 'keydown', 'touchstart']) activityTarget.addEventListener(ev, showControls, { passive: true });
 
   // tap on the hourglass flips it
+  if (root.querySelector('#hgSvg')) root.querySelector('#hgSvg').addEventListener('click', () => flip());
   let downX = 0, downY = 0, downT = 0;
   canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; downT = performance.now(); });
   canvas.addEventListener('pointerup', e => {
@@ -1141,7 +1201,7 @@ const APP = ((root) => {
 window.__bootHourglass = (root) => { const app = APP(root); app.init(); return app; };
 
 </script>
-<script src="smooth.js?v=36"></script>
-<script src="shell.js?v=36"></script>
+<script src="smooth.js?v=37"></script>
+<script src="shell.js?v=37"></script>
 </body>
 </html>

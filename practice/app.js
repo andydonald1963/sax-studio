@@ -2115,10 +2115,25 @@
       if (state.thruHoldLast === false) return false;
       if (holdLast === false) return false;
       if (state.finishing) return true;
-      if (segs && moreSegs()) return false;          // another pass or key is coming: do not hold
-      if (!segs && state.loopMode !== 'off') return false;  // a single Continuous/Whole loop is still going
+      // v37: hold the last tonic of each key (to the barline) before the pause and the next key, in every Repeat mode.
+      // Only a same-key continuation (x2 repeats, or a single key looping in Continuous/Whole) carries straight on.
+      if (segs) return !moreSegs() || nextRowDiffers();
+      if (state.loopMode !== 'off') return false;  // a single Continuous/Whole loop is still going
       return true;
     };
+    // v37: is the row that comes after this key a different row? (does not change anything)
+    const nextRowDiffers = () => {
+      const list = pull();
+      if (!list || !list.length) return false;
+      if (passLeft > 0 && segIndex(list, curRef()) >= 0) return false;
+      const ni = nextAfter(list, listWrap());
+      if (ni == null || !list[ni]) return false;
+      return !sameSeg(curRef(), list[ni]);
+    };
+    // v37: a playlist run starts again from its first ticked row only when Repeat is Continuous / Whole exercise,
+    // or when "Loop this scale" is ticked. Otherwise the last ticked row ends the run.
+    const listWrap = () => state.loopMode !== 'off'
+      || !!(live && window.__spl && window.__spl.loopList && window.__spl.loopList());
     let b = 0, curTempo = null, pendingRep = null, done = false, stopAfterRoot = false;
     let rootPc = scale ? rootPcOf(segs && segs[segI] ? segs[segI].key : state.key) : null;
     const curRef = () => curSeg || ((segs && segs[segI]) ? segs[segI] : null);
@@ -2164,7 +2179,7 @@
       const list = pull();
       if (!list || !list.length) return false;          // every key unticked: finish this pass and stop
       if (passLeft > 0) return true;                    // this key still has repeats
-      if (state.loopMode !== 'off') return true;
+      if (listWrap()) return true;
       return nextAfter(list, false) !== null;
     };
     const peekNext = () => {
@@ -2176,7 +2191,7 @@
         // this row was unticked mid-repeats: move on
         passLeft = 0;
       }
-      const wrap = state.loopMode !== 'off';
+      const wrap = listWrap();
       if (random && wrap && list.length > 1) {
         const last = curRef();
         do { shuffleInPlace(list); } while (list[0] === last);
@@ -2193,7 +2208,9 @@
       const sameKey = staying || sameSeg(curRef(), nxt);
       // Continuous, or another pass of the same row: go straight on, no pause and no wait for a barline.
       // Different modes of the same parent key are different rows, so Repeat Off / Whole use the pause setting.
-      const seamless = state.loopMode === 'cont' || sameKey;
+      // v37: Continuous is seamless only when the same key carries on; between two different playlist keys
+      // there is the long tonic and the pause, as with Repeat Off.
+      const seamless = sameKey;
       if (staying) passLeft -= 1;
       else passLeft = nxt && nxt.reps ? Math.max(1, nxt.reps) - 1 : 0;
       if (seamless) {
@@ -2258,14 +2275,19 @@
         if (Math.floor(slots[j].off + 1e-9) !== cp) continue;
         let idx, rep;
         let lastOfKey = false;
-        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; lastOfKey = holdingNow() && next.peek() === null && !moreSegs(); }
+        if (pendingRep) { ({ idx, rep } = pendingRep); pendingRep = null; lastOfKey = holdingNow() && next.peek() === null && (!moreSegs() || (segs && nextRowDiffers())); }
         else {
           if (stopAfterRoot) { done = true; break; }
           idx = next.next(); rep = 0;
-          if (idx === null && scale && lastMidi != null && rootPc != null && mod(lastMidi, 12) !== rootPc && (state.finishing || !moreSegs())) {
+          if (idx === null && scale && lastMidi != null && rootPc != null && mod(lastMidi, 12) !== rootPc && (state.finishing || !moreSegs() || (segs && nextRowDiffers()))) {   // v37: also before the next playlist key
             // The cycle ran out short of the root (common on F♯ and B, where the range starts mid-scale): walk to it, then hold.
-            const u = notesFromStart(exerciseNotes());
-            const extra = stepsToNearestRoot(lastMidi, u, rootPc);
+            // v37: use the key of the row being played (the engine's rootPc), not whatever key the screen shows
+            let extra;
+            const rowKey = segs && curRef() && curRef().key;
+            if (rowKey && state.key && rowKey !== state.key) {
+              const savedKey = state.key; state.key = rowKey;
+              try { extra = stepsToNearestRoot(lastMidi, notesFromStart(exerciseNotes()), rootPc); } finally { state.key = savedKey; }
+            } else extra = stepsToNearestRoot(lastMidi, notesFromStart(exerciseNotes()), rootPc);
             if (extra.length) {
               seq = extra;
               next = peekable(makeIterator(seq, true));
@@ -2284,7 +2306,7 @@
           if ((R.repeat || 1) > 1) pendingRep = { idx, rep: 1 };
           const midiNow = seq[idx];
           const finishingRoot = !!(state.finishing && scale && midiNow != null && rootPc != null && mod(midiNow, 12) === rootPc && !pendingRep);
-          lastOfKey = (finishingRoot || (holdingNow() && next.peek() === null && !moreSegs())) && !pendingRep;
+          lastOfKey = (finishingRoot || (holdingNow() && next.peek() === null && (!moreSegs() || (segs && nextRowDiffers())))) && !pendingRep;
         }
         const t = time + (slots[j].off - cp) * spb;
         const startBeat = e - cp + slots[j].off;
@@ -2353,7 +2375,7 @@
     transport.stop(); transport.cancel(); transport.position = 0;
     transport.bpm.value = state.tempo;
     state.finishing = false;
-    const pauseBars = segs ? (state.loopMode === 'cont' ? 0 : state.thruPause) : 0;
+    const pauseBars = segs ? state.thruPause : 0;   // v37: the pause between keys applies in every Repeat mode
     loop = createRun({
       tr: transport, seq, scale: !!state.key, segs, getSegs, startI, random: !listRun && state.thruRandom, pauseBars, holdLast: state.thruHoldLast !== false, countIn: state.countIn, draw: true, getTempo: () => state.tempo,
       play: (midi, d, t, v) => sampler && sampler.triggerAttackRelease(toneNote(midi), d, t - prerollFor(midi).pre, v),
@@ -3221,6 +3243,9 @@
   seg('loopModeSeg', (v) => {
     const wasCont = state.loopMode === 'cont';
     state.loopMode = v;
+    // v37: the play list puts back the Repeat it saved when it stops. A Repeat chosen by the user is the new value to
+    // put back, otherwise choosing Off while the list plays was undone and the list kept looping continuously.
+    if (window.__spl && window.__spl.rememberLoopMode) window.__spl.rememberLoopMode(v);
     $('finishRootCtl').hidden = v !== 'cont';
     $('upDown').disabled = v === 'cont';
     $('updownCtl').style.opacity = v === 'cont' ? 0.45 : 1;
@@ -3851,20 +3876,30 @@
       + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
   function wheelHelpHTML() {
+    // v37: explain whichever circle is in view: the chromatic pattern circle while an exercise plays, else the circle of fifths
+    const kw = $('keyWheel');
+    if (kw && kw.classList.contains('kc-on')) {
+      return '<h2 id="phTitle">The pattern circle</h2>'
+        + '<p class="ch-lead">While you play, this circle shows the 12 notes in chromatic order, like a clock. It follows the notes as they sound.</p>'
+        + '<h3>What you see</h3>'
+        + '<ul class="tip-list">'
+        + '<li>The <b>outer ring</b> has all 12 notes, a semitone apart.</li>'
+        + '<li>The <b>shape</b> drawn inside joins the notes of the scale or pattern you are playing, in order. The letters <b>W</b> and <b>H</b> mark the steps between neighbouring notes: W is a whole tone (two semitones), H is a semitone. A major scale is W W H W W W H.</li>'
+        + '<li>The <b>red dot</b> is the note sounding now.</li>'
+        + '<li>The middle shows the key, the written note and the concert note it sounds.</li>'
+        + '</ul>'
+        + '<h3>Why it helps</h3>'
+        + '<p>The shape shows the pattern of steps, not the key. Move to another key and the same shape simply turns round the circle, so a pattern you know in C looks the same in E♭. Watch the shape to see where the pattern goes up, turns round and comes back down.</p>'
+        + '<p class="ch-foot">Press Esc or click outside to close.</p>';
+    }
     return '<h2 id="phTitle">The circle of fifths</h2>'
-      + '<p class="ch-lead">This wheel is the circle of fifths. The outer ring is major keys; the inner ring is their relative minors (the same key signature, starting a 6th up — C major and A minor share a ring position).</p>'
-      + '<h3>What the two directions mean</h3>'
-      + '<p>On the usual circle of fifths, clockwise each key adds a sharp: C, G, D, A… (up a 5th). Anticlockwise, each key adds a flat: C, F, B♭, E♭… (up a 4th, or down a 5th). That path — the <b>cycle of 4ths</b> — is the way jazz tunes usually move.</p>'
-      + '<p>The <b>Order</b> buttons rearrange the same twelve keys. <b>Fifths</b> is the usual circle (clockwise adds a sharp). <b>Fourths</b> turns the wheel the other way, so clockwise adds a flat (C, F, B♭, E♭…). Jazz tunes often move in fourths: a ii–V–I is three steps that way (in written C: D minor, G7, C). <b>Chromatic</b> puts the keys up a semitone at a time.</p>'
-      + '<h3>Why this helps your improvising</h3>'
-      + '<p>A ii–V–I is three steps around the cycle of 4ths: in written C, that is D minor, G7, C. The next key in a modulation is often a 4th up as well (C to F, F to B♭). If you set Order to <b>Fourths</b> (or choose <b>Adding flats</b>) and practise scales and patterns that way, you are practising in the order tunes actually go, not only in an alphabetical list of keys.</p>'
-      + '<h3>How to practise</h3>'
+      + '<p class="ch-lead">This wheel is the circle of fifths, as it is used here: it picks the key you practise and the order the playlist goes through the keys.</p>'
       + '<ul class="tip-list">'
-      + '<li>Pick a scale or pattern, set Order to <b>Fourths</b> (or <b>Adding flats</b>), then use <b>Play through keys</b> (C, F, B♭…). Start with a short range, then widen it.</li>'
-      + '<li>At each key, name the ii–V–I (and, if you like, the I–vi–ii–V turnaround) before you play. Click a key on the wheel to jump there.</li>'
-      + '<li>In Progressions, change the written key and watch the wheel: you are still looking at the same circle, just from a different starting point.</li>'
+      + '<li>Each <b>coloured segment</b> on the outside is a major key. Click one to practise in that key.</li>'
+      + '<li>The <b>highlighted</b> segment is the key on the stave now.</li>'
+      + '<li>The <b>inner ring</b> holds the relative minor of each major key (C major and A minor share a segment).</li>'
+      + '<li>The <b>Order</b> buttons set how the playlist goes through the keys. <b>Fifths</b>: each step clockwise adds a sharp (C, G, D, A…). <b>Fourths</b>: each step clockwise adds a flat (C, F, B♭, E♭…). <b>Chromatic</b>: up a semitone at a time.</li>'
       + '</ul>'
-      + '<div class="tip-mistake"><h3 style="margin-top:0">A common mistake</h3><p>Treating the wheel as only a key-signature chart (“how many sharps does E have?”) and never noticing that the next chord in a tune is usually a step next door on the same circle.</p></div>'
       + '<p class="ch-foot">Press Esc or click outside to close.</p>';
   }
   function ionianHelpHTML() {
@@ -5906,10 +5941,14 @@
     tuner.cents = tuner.cents === null ? raw : tuner.cents + 0.18 * (raw - tuner.cents);
     const w = n - TRANSPOSE;   // written = concert + a major 9th
     $('tunerNote').textContent = spelledName(writtenSpell(w));
-    $('tunerConcert').textContent = `concert ${spelledName(concertSpell(w))} · ${f.toFixed(1)} Hz`;
+    // v37: Hz padded to a fixed width (figure spaces) so the meter does not move when the digits change
+    const hz = f.toFixed(1);
+    $('tunerConcert').textContent = `concert ${spelledName(concertSpell(w))} · ${'\u2007'.repeat(Math.max(0, 6 - hz.length))}${hz} Hz`;
     const c = Math.max(-50, Math.min(50, tuner.cents));
     $('tunerNeedle').style.left = (50 + c) + '%';
-    $('tunerCents').textContent = (Math.round(c) === 0 ? '' : c > 0 ? '+' : '−') + Math.abs(Math.round(c)) + ' ¢';
+    // v37: fixed signed format (always a sign), so the slot never changes width
+    const rc = Math.round(c);
+    $('tunerCents').textContent = (rc > 0 ? '+' : rc < 0 ? '−' : '±') + Math.abs(rc) + ' ¢';
     // ±10 cents counts as in tune; hysteresis (leave at 12, come back at 8) so the hint doesn't flicker at the edge
     const ac = Math.abs(tuner.cents);
     tuner.inTune = tuner.inTune ? ac <= 12 : ac <= 8;

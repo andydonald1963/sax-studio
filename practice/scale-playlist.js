@@ -598,7 +598,7 @@
   function nextTickedAfter(value, id, ki) {
     const gi = activeIndex(), g = items[gi];
     if (!g || g.kind === 'longtones' || !g.keys || !g.keys.length) return null;
-    const wrap = st.loopMode !== 'off';
+    const wrap = st.loopMode !== 'off' || loopList;   // v37: "Loop this scale" also starts the list again
     let i = findKeyIndex(g, id, value, ki);
     if (i < 0) i = -1;
     const n = g.keys.length;
@@ -1703,6 +1703,8 @@
     state: () => ({ on: P.on, idx: P.qi, qi: P.qi, rep: P.rep, cursor, curId: P.curId, curKi: P.curKi, curValue: P.curValue, queue: queue().map((x) => x.type === 'key' ? x.k.key : x.n.midi) }),
     tab, syncPlNone, mainPlay, playOneKey, label, current: () => currentGroup(currentHow()), setDir, moveChild, moveGroup, keyCount, queue, render, cleanGroup, save, fillModesOfKey, fillModeEvery, makeModesKeys,
     activeId: () => activeId, activeIndex, setActive, ensureType, keyReps, applyThruRange, showChosen, syncChosenList, wheelDir, applyScaleStep, inferScaleStep, migrateScaleStep, fillType, SCALE_STEPS,
+    rememberLoopMode: (v) => { if (P.saved) P.saved.loopMode = v; },   // v37
+    loopList: () => loopList,   // v37: "Loop this scale"
     playSegs, buildPlaySegs, nextTickedAfter, nextUp, isListRun, onPlayKey, currentRow, findKeyIndex, invalidatePlaySegs, queueChanged, resetGroup, applyStandardOrder, listOrder: () => {
       const g = items[activeIndex()];
       return g && g.keys ? g.keys.map((k) => k.key) : [];
