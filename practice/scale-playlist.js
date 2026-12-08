@@ -1193,12 +1193,21 @@
     const g = items[gi];
     if (a === 'gon') { const on = e.target.checked; g.on = on; kids(g).forEach((k) => { k.on = on; }); }
     else if (a === 'on' && ki >= 0) kids(g)[ki].on = e.target.checked;
-    else if (a === 'gtempo') g.tempo = Math.max(40, Math.min(240, Math.round(+e.target.value || g.tempo)));
+    else if (a === 'gtempo') {
+      g.tempo = Math.max(40, Math.min(240, Math.round(+e.target.value || g.tempo)));
+      e.target.value = g.tempo;
+      // v31: the group's tempo box and the Practise tab tempo are one tempo
+      if (gi === activeIndex() && g.kind !== 'longtones') S.setTempo(g.tempo, { fromList: true });
+    }
     else if (a === 'greps') { g.reps = Math.max(1, Math.min(8, +e.target.value || 1)); g.keys.forEach((k) => { k.reps = g.reps; }); }
     else if (a === 'kreps' && ki >= 0) g.keys[ki].reps = Math.max(1, Math.min(8, +e.target.value || 1));
     else if (a === 'gdir') setDir(g, e.target.value);
     else if (a === 'shuffleloop') g.shuffleOnLoop = e.target.checked;
-    else if (a === 'ktempo' && ki >= 0) { const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v))); }
+    else if (a === 'ktempo' && ki >= 0) {
+      const v = e.target.value; g.keys[ki].tempo = v === '' ? null : Math.max(40, Math.min(240, Math.round(+v)));
+      // v31: a tempo just for this key becomes the tempo on the Practise tab when that key is the one on show
+      if (gi === activeIndex() && ki === shownIdx(g)) S.setTempo(g.keys[ki].tempo != null ? g.keys[ki].tempo : g.tempo, { fromList: true });
+    }
     if (a === 'on' || a === 'gon') g.on = kids(g).some((x) => x.on);   // v27: a group with any ticked row is on, so one tick alone plays
     save();
     if (a === 'on' || a === 'gon' || a === 'kreps' || a === 'greps') queueChanged();
@@ -1206,6 +1215,23 @@
     if (a === 'on' && ki >= 0) showTicked(g, ki, e.target.checked);
     // restore mixed checkboxes after render
     requestAnimationFrame(markMixed);
+  });
+  // v31: the tempo on the Practise tab changed (slider or Tap tempo): the active group's tempo box follows, and so
+  // does a tempo set just for the key on show, which would otherwise win when Play starts.
+  document.addEventListener('sax:tempo', (e) => {
+    const t = e.detail && e.detail.tempo; if (!(t >= 40 && t <= 240)) return;
+    const g = items[activeIndex()]; if (!g || g.kind === 'longtones') return;
+    let changed = false;
+    if (g.tempo !== t) { g.tempo = t; changed = true; }
+    const di = shownIdx(g);
+    if (di >= 0 && g.keys[di].tempo != null && g.keys[di].tempo !== t) { g.keys[di].tempo = t; changed = true; }
+    if (changed) save();
+    // only the tempo boxes are updated (no redraw of the list, so nothing jumps while the slider moves)
+    const ai = activeIndex();
+    list.querySelectorAll('input[data-a="gtempo"]').forEach((el) => { if (giOf(el) === ai && +el.value !== g.tempo) el.value = g.tempo; });
+    if (di >= 0 && g.keys[di].tempo != null) list.querySelectorAll('li.spl-k input[data-a="ktempo"]').forEach((el) => {
+      if (giOf(el) === ai && kiOf(el) === di && +el.value !== g.keys[di].tempo) el.value = g.keys[di].tempo;
+    });
   });
   function kids(g) { return g.kind === 'longtones' ? g.notes : g.keys; }
   function markMixed() {
@@ -1335,7 +1361,10 @@
       if (g.mode === 'minor') clickSeg('formSeg', g.form); else if (g.mode === 'dim') clickSeg('dimSeg', g.form);
       if (st.pattern !== g.pattern) { $('patternSel').value = g.pattern; $('patternSel').dispatchEvent(new Event('change')); }
       if (st.upDown !== g.upDown) { $('upDown').checked = g.upDown; $('upDown').dispatchEvent(new Event('change')); }
-      S.setTempo(k.tempo != null ? k.tempo : g.tempo);
+      // v31: one tempo. A row with its own tempo box still sets it; otherwise the tempo on the Practise tab (the
+      // slider or Tap tempo) is kept, and the group's tempo box follows it, so Play never resets the tempo.
+      if (k && k.tempo != null) S.setTempo(k.tempo, { fromList: true });
+      else if (g.kind !== 'longtones' && g.tempo !== st.tempo) { g.tempo = st.tempo; save(); render(); }
       // Keep Repeat Continuous / Whole exercise on the ticked key. Only force Off when
       // the playlist will walk from one key to the next (Repeat: Off).
       if (P.on) {
@@ -1578,6 +1607,14 @@
   if ($('upDown')) $('upDown').addEventListener('change', afterUi(() => syncChosenList({ metaOnly: true })));
 
   load(); migrateScaleStep(); $('splLoop').checked = loopList; if (items[activeIndex()]) items[activeIndex()].open = true; render(); requestAnimationFrame(markMixed);
+  // v31: first run after the update (no saved Practise-tab tempo yet): take the tempo of the active group, or of
+  // the key on show if it has its own, so opening the page does not change a tempo set in the play list.
+  try {
+    if (localStorage.getItem('saxStudio.tempo') == null) {
+      const g = items[activeIndex()];
+      if (g && g.kind !== 'longtones') { const di = shownIdx(g); const t = di >= 0 && g.keys[di].tempo != null ? g.keys[di].tempo : g.tempo; if (t >= 40 && t <= 240) S.setTempo(t, { fromList: true }); }
+    }
+  } catch (e) { /* storage blocked */ }
   if (st.mode === 'scales' && st.key) syncChosenList();
   setTimeout(() => { const g = items[activeIndex()]; if (g) showTicked(g, -1, false); }, 500);   // v27: a saved list whose key on show is unticked opens on its first ticked row
   try {

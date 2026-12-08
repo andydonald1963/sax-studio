@@ -2568,11 +2568,15 @@
   if ($('playMtxBtn')) $('playMtxBtn').addEventListener('click', () => startChordKind('matrix'));
   $('countSel').addEventListener('change', (e) => { state.countIn = +e.target.value; });
   // tempo: the engine picks up the new value on the next beat (no mid-beat jumps)
-  function setTempo(v) {
+  function setTempo(v, opts = {}) {
     state.tempo = Math.max(40, Math.min(240, Math.round(v)));
     $('tempo').value = state.tempo;
     $('tempoVal').textContent = `♩ = ${state.tempo}`;
+    try { localStorage.setItem('saxStudio.tempo', String(state.tempo)); } catch (e) { /* storage blocked */ }   // v31: tempo survives a reload
+    // v31: the slider and Tap tempo tell the scale play list, so its tempo boxes follow and Play does not reset it
+    if (!opts.fromList) document.dispatchEvent(new CustomEvent('sax:tempo', { detail: { tempo: state.tempo } }));
   }
+  try { const t0 = +localStorage.getItem('saxStudio.tempo'); if (t0 >= 40 && t0 <= 240) setTempo(t0, { fromList: true }); } catch (e) { /* storage blocked */ }
   $('tempo').addEventListener('input', (e) => setTempo(+e.target.value));
   let taps = [];
   $('tapBtn').addEventListener('click', () => {
