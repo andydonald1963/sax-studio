@@ -2330,7 +2330,7 @@
             highlight(); updateText();
             if (scale) markStave(); else drawStave();
             // the key wheel's chromatic "tuner" view follows the same scheduled note time
-            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)), dur: d * 0.95, key: scale ? key : null } }));
+            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)), dur: d * 0.95, key: scale ? key : null, at: t } }));
           }, t);
         }
       }
@@ -2534,6 +2534,7 @@
     document.dispatchEvent(new CustomEvent('sax:stop', { detail: { natural: nat } }));
   }
   function togglePlayback() {
+    if (window.__tgToggle && window.__tgToggle()) return;   // v39: the Tempo game takes the Play button when it is ticked
     if (state.mode === 'scales' && state.scaleKind === 'patterns') return;   // the Patterns door has nothing to play yet
     if (state.mode === 'scales' && window.__spl && window.__spl.mainPlay && window.__spl.mainPlay()) return;   // the main Play plays the playlist
     if (state.mode === 'longtones') { if (window.__lt) window.__lt.toggle(); return; }
@@ -6257,5 +6258,6 @@
     stopAtBar: () => !!(loop && loop.queueStop && (loop.queueStop(), true)),   // v34
     clearLoop, loopRange, scaleSpelling,
     setBeatAccents: (list) => setBeatAccents(list), beatAccents: () => state.beatAccents.slice(),   // v36
+    tunerSample, tunerEnsure, tunerObj: () => tuner, audioCtx: () => Tone.getContext().rawContext,   // v39
   };
 })();

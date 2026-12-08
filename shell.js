@@ -128,8 +128,29 @@
     clr.addEventListener('click', () => { if (!confirm('Delete the saved intonation history?')) return; try { localStorage.removeItem('saxStudio.intonation'); } catch (err) { /* none */ } renderIntonation(); });
     box.append(clr);
   }
+  // v39: best tempo per key and pattern from the Tempo game
+  function renderLadder() {
+    const box = $('tlLogBody'); if (!box) return; box.textContent = '';
+    let o = {}; try { o = JSON.parse(localStorage.getItem('saxStudio.tempoLadder') || '{}'); } catch (err) { o = {}; }
+    const lads = Object.values(o.ladders || {}).sort((a, b) => (b.t || 0) - (a.t || 0)), log = Array.isArray(o.log) ? o.log : [];
+    $('tlLogSum').textContent = lads.length ? '\u00B7 ' + lads.length + (lads.length === 1 ? ' key and pattern' : ' keys and patterns') : '\u00B7 nothing yet';
+    if (!lads.length) { box.append(el('p', 'log-small', 'Tick Tempo game beside the Tuner on Practice and press Play. Your best tempo for each key and pattern is recorded here.')); return; }
+    const tbl = el('table', 'ix-tbl'), hd = el('tr');
+    ['Key', 'Pattern', 'Best tempo', 'Target reached', 'Last played'].forEach((t) => hd.append(el('th', '', t)));
+    tbl.append(hd);
+    lads.forEach((l) => {
+      const r = el('tr'); r.append(el('td', '', l.key || ''), el('td', '', l.pattern || ''), el('td', '', (l.best || 0) + ' bpm'), el('td', '', l.done ? '\u00D7' + l.done : '\u2013'), el('td', '', l.t ? new Date(l.t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : ''));
+      tbl.append(r);
+    });
+    box.append(tbl);
+    const rec = log.slice(-6).reverse();
+    if (rec.length) { const p = el('p', 'log-small', 'Recent: ' + rec.map((e) => (e.ev === 'done' ? '\u2605 ' : '\u2191 ') + e.key + ' ' + e.tempo + (e.ev === 'done' ? ' (target)' : ' cleared')).join(' \u00B7 ')); box.append(p); }
+    const clr = el('button', 'chip', 'Clear tempo ladder record'); clr.type = 'button';
+    clr.addEventListener('click', () => { if (!confirm('Delete every saved best tempo?')) return; try { localStorage.removeItem('saxStudio.tempoLadder'); } catch (err) { /* none */ } renderLadder(); });
+    box.append(clr);
+  }
   function renderLog() {
-    renderIntonation();
+    renderIntonation(); renderLadder();
     const box = $('logDays'); box.textContent = '';
     const byDay = new Map();
     [...LOG.entries].sort((a, b) => b.t - a.t).forEach((e) => { const k = dayKey(e.t); if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(e); });
@@ -186,6 +207,7 @@
   });
   $('logClear').addEventListener('click', () => { if (!confirm('Delete the whole practice log and all day notes? (Export first if you want a copy.)')) return; LOG = { entries: [], notes: {} }; save(); renderLog(); });
   window.addEventListener('storage', (e) => { if (e.key === LOGKEY) { LOG = load(); if (cur === 'log') renderLog(); } });
+  window.addEventListener('storage', (e) => { if ((e.key === 'saxStudio.tempoLadder' || e.key === 'saxStudio.intonation') && cur === 'log') { renderIntonation(); renderLadder(); } });   // v38/v39
 
 
   // ---- Micro break (Practice and Transcribe only; hidden on the Log tab) ----

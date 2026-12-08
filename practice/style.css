@@ -3920,3 +3920,25 @@ body.sleeve-a3 .c-top { display: none !important; }
 .ix-tips { margin: .35rem 0 0; padding-left: 1rem; }
 .ix-tips li { margin-bottom: .15rem; }
 .ix-foot { margin: .3rem 0 0; font-size: .64rem; color: #6a665c; }
+
+/* ===== v39: Tempo game tick box, panel and celebration ===== */
+.cover59 .c-tuner > .tn-game { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; font: 700 .72rem/1 'News Cycle', var(--narrow), sans-serif; letter-spacing: .06em; text-transform: uppercase; }
+.tg-panel { position: fixed; right: .6rem; bottom: .6rem; z-index: 55; width: 12.6rem; padding: .35rem .5rem .4rem; background: #F3ECD9; color: #1b1a17; border: 2px solid #1b1a17; box-shadow: 3px 3px 0 rgba(27,26,23,.85); font: .72rem/1.25 'News Cycle', var(--narrow), sans-serif; overflow: hidden; }
+.tg-panel[hidden] { display: none; }
+.tg-h { display: flex; align-items: center; justify-content: space-between; border-bottom: 1.5px solid #1b1a17; padding-bottom: .15rem; margin-bottom: .2rem; }
+.tg-h b { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; }
+.tg-h button { font: 700 .62rem/1 'News Cycle', sans-serif; padding: .15rem .35rem; border: 1.5px solid #1b1a17; background: #EEE7D5; cursor: pointer; }
+.tg-panel:not(.tg-run) #tgStop { display: none; }
+.tg-row { display: flex; align-items: baseline; gap: .5rem; font-variant-numeric: tabular-nums; }
+.tg-dots { font-size: 1.15rem; letter-spacing: .12em; color: #2F9A3A; min-width: 3.6rem; }
+.tg-tempo { font: 700 1.25rem/1 'News Cycle', sans-serif; }
+.tg-to { color: #5a564c; margin-left: auto; }
+.tg-sub { color: #4a463c; margin-top: .1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg-msg { margin-top: .2rem; min-height: 2.4em; font-weight: 700; }
+.tg-msg.ok { color: #2F7A36; } .tg-msg.bad { color: #B3122B; } .tg-msg.win { color: #8a5a00; font-size: .85rem; }
+.tg-panel.tg-win { animation: tgwin 4s ease-out; }
+.tg-panel.tg-win::before, .tg-panel.tg-win::after { content: '\2605 \2726 \2605 \2726 \2605 \2726 \2605'; position: absolute; left: 0; right: 0; text-align: center; font-size: .9rem; color: #E0A526; pointer-events: none; animation: tgfall 2.4s ease-out forwards; }
+.tg-panel.tg-win::before { top: -1.2rem; } .tg-panel.tg-win::after { top: -1.2rem; animation-delay: .5s; color: #C0182B; }
+@keyframes tgwin { 0%, 20% { background: #FBE9A8; } 100% { background: #F3ECD9; } }
+@keyframes tgfall { from { transform: translateY(0); opacity: 1; } to { transform: translateY(8rem); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tg-panel.tg-win, .tg-panel.tg-win::before, .tg-panel.tg-win::after { animation: none; } }

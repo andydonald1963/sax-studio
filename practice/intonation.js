@@ -15,7 +15,7 @@
   var nm = function (m) { return NAMES[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };
   var cfg = { on: ls(KEYS.on) !== '0', tol: [5, 10, 15].indexOf(+ls(KEYS.tol)) >= 0 ? +ls(KEYS.tol) : 10 };
   var LATENCY = 70;                               // ms between a sound and its reading (analyser window + poll)
-  var slot = null, run = null, summaryTimer = null;
+  var slot = null, run = null, summaryTimer = null, game = false;   // game: the Tempo game is measuring (forced on, no pop-up or history)
 
   var median = function (a) { var s = a.slice().sort(function (x, y) { return x - y; }), n = s.length; return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
   // green within the tolerance, amber up to 25 cents, red beyond
@@ -59,26 +59,26 @@
     if (!slot) return;
     var s = slot; slot = null;
     if (s.devs.length >= 2 && run) {
-      var tol = cfg.tol, res = { midi: s.midi, cents: median(s.devs), n: s.devs.length, nIn: s.devs.filter(function (x) { return Math.abs(x) <= tol; }).length, t0: s.t0 };
+      var tol = cfg.tol, res = { midi: s.midi, cents: median(s.devs), n: s.devs.length, nIn: s.devs.filter(function (x) { return Math.abs(x) <= tol; }).length, t0: s.t0, at: s.at };
       run.slots.push(res); run.pass.push(res); paint(s, res.cents, true);
       document.dispatchEvent(new CustomEvent('sax:ixnote', { detail: res }));
     }
   }
   function onNote(e) {
     var d = e.detail || {};
-    if (!cfg.on || !(d.dur > 0) || typeof d.midi !== 'number') return;
+    if ((!cfg.on && !game) || !(d.dur > 0) || typeof d.midi !== 'number') return;
     closeSlot();
     if (!run) newRun();
     // a scale restarting from its first note (loop) is a new pass
-    if (d.key === '0:0' && run.pass.length >= 3) endPass('pass');
-    slot = { midi: d.midi, t0: performance.now(), dur: d.dur * 1000, devs: [], prev: null, el: document.querySelector('#stave svg .vf-stavenote.playing'), arrow: null };
+    if (d.key === '0:0' && run.pass.length >= 3 && !game) endPass('pass');
+    slot = { midi: d.midi, at: d.at, t0: performance.now(), dur: d.dur * 1000, devs: [], prev: null, el: document.querySelector('#stave svg .vf-stavenote.playing'), arrow: null };
   }
   // one reading from the tuner: { freq, clarity, rms }
   function onPitch(e) {
     var r = e.detail;
-    if (!cfg.on || !slot || !r || r.clarity < 0.85 || r.rms < 0.008) return;
+    if ((!cfg.on && !game) || !slot || !r || r.clarity < 0.85 || r.rms < 0.008) return;
     var since = performance.now() - LATENCY - slot.t0;
-    if (since < Math.max(110, 0.25 * slot.dur) || since > 0.92 * slot.dur) return;   // attack / transition: ignore
+    if (since < (game ? Math.max(90, 0.2 * slot.dur) : Math.max(110, 0.25 * slot.dur)) || since > 0.92 * slot.dur) return;   // attack / transition: ignore
     var dev = 1200 * Math.log2(r.freq / expectedHz(slot.midi));
     if (Math.abs(dev) > 80) { slot.prev = null; return; }                               // a different note, not an intonation fault
     if (slot.prev !== null && Math.abs(dev - slot.prev) <= 12) {                        // two readings agree: stable
@@ -151,6 +151,7 @@
   function endRun() {
     closeSlot();
     var r = run; run = null;
+    if (game) return null;
     if (!r || r.slots.length < 3) return null;
     var sum = showSummary(r.slots, r.slots.length === r.pass.length ? 'Intonation' : 'Whole session', true);
     saveSession(aggregate(r.slots));
@@ -161,7 +162,7 @@
   document.addEventListener('sax:note', onNote);
   document.addEventListener('sax:pitch', onPitch);
   document.addEventListener('sax:play', function () {
-    if (!cfg.on) return;
+    if (!cfg.on || game) return;
     if (run && run.pass.length >= 3) endPass('key');     // a new key at the barline: the previous pass is complete
     else if (!run) { newRun(); hideSummary(); }
   });
@@ -190,7 +191,7 @@
 
   window.__ix = {
     cfg: cfg, classify: classify, aggregate: aggregate, tips: tips, expectedHz: expectedHz, nm: nm, loadHist: loadHist, KEYS: KEYS,
-    run: function () { return run; }, endRun: endRun, showSummary: showSummary, hideSummary: hideSummary,
+    run: function () { return run; }, endRun: endRun, closeNow: closeSlot, setGame: function (v) { game = !!v; if (game) { hideSummary(); } if (game && !run) newRun(); }, isGame: function () { return game; }, showSummary: showSummary, hideSummary: hideSummary,
     setTol: function (t) { cfg.tol = t; lset(KEYS.tol, String(t)); if ($('ixTol')) $('ixTol').value = String(t); accVal(); },
     setOn: setOn
   };
