@@ -3942,3 +3942,53 @@ body.sleeve-a3 .c-top { display: none !important; }
 @keyframes tgwin { 0%, 20% { background: #FBE9A8; } 100% { background: #F3ECD9; } }
 @keyframes tgfall { from { transform: translateY(0); opacity: 1; } to { transform: translateY(8rem); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .tg-panel.tg-win, .tg-panel.tg-win::before, .tg-panel.tg-win::after { animation: none; } }
+
+/* ===== v40: the black circle rail runs down to the bottom of the keyboard; the results box sits inside it ===== */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel {
+    grid-row: 1 / -1 !important;
+    height: auto !important; min-height: 0 !important;
+    justify-content: flex-start !important;
+  }
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel > .key-wheel { flex: 0 0 auto; height: auto !important; }
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel .kw-ring { height: auto !important; }
+  /* the tempo game panel, inside the rail too, below the circle */
+  .c-wheel > #tgPanel { position: static !important; width: 100% !important; margin: .3rem 0 0; box-sizing: border-box; box-shadow: none !important; border-color: rgba(238,231,213,.55) !important; z-index: auto; }
+}
+/* results box inside the rail: dark, to suit the black rail (never a cream block at the side) */
+@media (min-width: 861px) and (min-height: 540px) {
+  .c-wheel > .ix-summary.ix-in-rail {
+    position: static !important; width: 100% !important; max-height: none !important; flex: 1 1 auto; min-height: 0; overflow: auto;
+    margin: .3rem 0 0; box-sizing: border-box; box-shadow: none !important;
+    background: rgba(238,231,213,.05) !important; color: #EEE7D5 !important; border: 1px solid rgba(238,231,213,.45) !important;
+  }
+  .ix-summary.ix-in-rail .ix-h { border-bottom-color: rgba(238,231,213,.45); }
+  .ix-summary.ix-in-rail .ix-h span, .ix-summary.ix-in-rail .ix-grid em, .ix-summary.ix-in-rail .ix-foot { color: rgba(238,231,213,.7); }
+  .ix-summary.ix-in-rail .ix-x { color: #EEE7D5; }
+  .ix-summary.ix-in-rail .ix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ix-summary.ix-in-rail .ix-grid span, .ix-summary.ix-in-rail .ix-worst span { background: rgba(238,231,213,.08); }
+  .ix-summary.ix-in-rail .ix-cg { --ixc: #5ED06A; } .ix-summary.ix-in-rail .ix-ca { --ixc: #F0B93A; } .ix-summary.ix-in-rail .ix-cr { --ixc: #FF5A62; }
+}
+
+/* ===== v40: bigger, bolder sharp/flat arrows on the keyboard keys and the stave ===== */
+.key.ix-up::after, .key.ix-dn::after { font: 900 1.9rem/1 'News Cycle', var(--narrow), sans-serif !important; padding: 0 .2rem; top: 16px; background: rgba(243,236,217,.95); border: 1.5px solid var(--ixc); }
+#stave svg .ix-arrow { font-family: "News Cycle", sans-serif !important; font-weight: 900 !important; paint-order: stroke; stroke: #F3ECD9; stroke-width: 3px; stroke-linejoin: round; }
+/* v40: narrow rail: smaller type, room for the close button */
+@media (min-width: 861px) and (min-height: 540px) {
+  .ix-summary.ix-in-rail { font-size: .66rem; padding: .3rem .35rem .35rem; }
+  .ix-summary.ix-in-rail .ix-h { flex-wrap: wrap; row-gap: 0; }
+  .ix-summary.ix-in-rail .ix-h b { font-size: .76rem; }
+  .ix-summary.ix-in-rail .ix-h span { flex-basis: 100%; order: 3; }
+  .ix-summary.ix-in-rail .ix-grid span { padding: .02rem .2rem; }
+}
+/* v40: WHY? sits at the top of the free part of the rail; the results box fills the rest below it */
+@media (min-width: 861px) and (min-height: 540px) {
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel > .key-wheel > .why-btn.kw-why,
+  body.sleeve-a3 .lp-sleeve.cover59 > .c-head > .c-wheel .why-btn.kw-why { position: static !important; align-self: flex-end; margin: .25rem 0 0 auto; flex: 0 0 auto; }
+  .c-wheel > .ix-summary.ix-in-rail { margin-top: .3rem !important; }
+}
+@media (min-width: 861px) and (min-height: 540px) {
+  .ix-summary.ix-in-rail .ix-grid { grid-template-columns: minmax(0, 1fr) !important; gap: .12rem; }
+  .ix-summary.ix-in-rail .ix-grid span, .ix-summary.ix-in-rail .ix-worst span { overflow: hidden; text-overflow: clip; }
+  .ix-summary.ix-in-rail .ix-worst { row-gap: .15rem; }
+}

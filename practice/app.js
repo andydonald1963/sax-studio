@@ -1528,10 +1528,11 @@
       return 0;
     };
     return (Z) => {
-      if (curZ !== Z) { curZ = Z; zi = 0; off = 0; cnt = 0; }
+      if (curZ !== Z) { curZ = Z; zi = 0; off = 0; cnt = 0; notePass++; }   // v40
       if (zi >= Z.length) zi = 0;
       let path = pathOf(Z[zi]);
-      if (cnt >= path.length) {                       // one cycle of this zone done: on to the next zone
+      if (cnt >= path.length) {
+        notePass++;                                    // v40                       // one cycle of this zone done: on to the next zone
         const prev = Z[zi].seq[path[(off + path.length - 1) % path.length]];
         zi = (zi + 1) % Z.length; cnt = 0;
         path = pathOf(Z[zi]);
@@ -2031,9 +2032,11 @@
         cand = pos + step;
         if (cand < a || cand > b) {
           if (dir === 'pingpong' && b > a) {
+            if (step === -1 && looping) notePass++;             // v40: the way back down is a cycle of its own
             if (step === -1 && !looping) { ended = true; return null; }   // one up-and-down pass done
             step = -step; cand = pos + step;                              // turn round without repeating the end note
           } else if (looping) {
+            notePass++;                                    // v40: the loop starts again
             cand = step > 0 ? a : b;
             if (seq[cand] === prev && b > a) cand += step;                // never the same pitch twice at the wrap
           } else { ended = true; return null; }
@@ -2044,6 +2047,9 @@
     };
   }
 
+  // v40: counts cycles (a set loop, a zone, a looped scale starting again). The intonation monitor shows its
+  // results after each completed cycle. It does not affect what is played or when.
+  let notePass = 0;
   // One run of the exercise. play(midi, durSec, time, velocity) and clickFn(time, accent) do the sound,
   // so the same code drives live playback and the offline timing test.
   // segs (optional, "Play through keys"): [{ key, value, seq }] played one pass each, back to back; each new key
@@ -2149,6 +2155,7 @@
       segI = qi; nextI = null; waitUntil = null;
       curSeg = list[qi];
       seq = curSeg.seq; next = peekable(makeIterator(seq, true));
+      notePass++;   // v40
       passLeft = curSeg.reps ? Math.max(1, curSeg.reps) - 1 : 0;
       rootPc = scale ? rootPcOf(curSeg.key) : null;
       if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: curSeg.label, jump: true }]);
@@ -2227,6 +2234,7 @@
       if (!segs || !segs[segI]) { done = true; return; }
       curSeg = segs[segI];   // v34
       seq = segs[segI].seq; next = peekable(makeIterator(seq, true));
+      notePass++;   // v40
       rootPc = rootPcOf(segs[segI].key);
       if (log) log.keyLog = (log.keyLog || []).concat([{ beat: b - 1 - countIn, label: segs[segI].label }]);
       if (draw && !same) { const sg = segs[segI]; Tone.getDraw().schedule(() => showPlayKey(sg), time); }
@@ -2315,6 +2323,7 @@
         const midi = seq[idx];
         const vel = state.accents ? (noteAccent(rk, { start: startBeat }, j) ? 1 : 0.55) : 0.8;
         // a grace note is crushed in just before the beat, so the main note still lands exactly on it
+        const passAt = notePass, idxAt = idx;   // v40: captured now (peek() below may look ahead into the next cycle)
         const gr = rep === 0 && seq.grace ? seq.grace[idx] : null;
         if (gr !== null && gr !== undefined) { const gd = Math.min(0.06, d * 0.3); play(gr, gd, t - gd, vel * 0.7); if (log) log.push({ kind: 'grace', t: t - gd, beat: e - cp + slots[j].off, midi: gr, idx }); }
         play(midi, d * 0.95, t, vel);
@@ -2330,7 +2339,7 @@
             highlight(); updateText();
             if (scale) markStave(); else drawStave();
             // the key wheel's chromatic "tuner" view follows the same scheduled note time
-            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)), dur: d * 0.95, key: scale ? key : null, at: t } }));
+            document.dispatchEvent(new CustomEvent('sax:note', { detail: { midi, written: spelledName(writtenSpell(midi, hint)), concert: spelledName(concertSpell(midi, hint)), dur: d * 0.95, key: scale ? key : null, at: t, pass: passAt, idx: idxAt } }));
           }, t);
         }
       }
