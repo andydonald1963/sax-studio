@@ -3992,3 +3992,13 @@ body.sleeve-a3 .c-top { display: none !important; }
   .ix-summary.ix-in-rail .ix-grid span, .ix-summary.ix-in-rail .ix-worst span { overflow: hidden; text-overflow: clip; }
   .ix-summary.ix-in-rail .ix-worst { row-gap: .15rem; }
 }
+
+/* ===== v41: nudge the set loop one note at a time ===== */
+.loop-nudge { display: inline-flex; align-items: center; gap: .2rem; flex: 0 0 auto; }
+.loop-nudge .pill { padding-left: .35rem; padding-right: .35rem; font-size: .68rem; }
+.loop-nudge .pill:disabled { opacity: .4; cursor: default; }
+.loop-handle { cursor: ew-resize; touch-action: none; }
+.loop-handle-hit { fill: transparent; pointer-events: all; }
+.loop-handle-grip { fill: #1F7F86; stroke: #0d3d40; stroke-width: 1; pointer-events: none; }
+.loop-handle:hover .loop-handle-grip, body.loop-dragging .loop-handle-grip { fill: #C8352A; }
+body.loop-dragging { cursor: ew-resize; user-select: none; }

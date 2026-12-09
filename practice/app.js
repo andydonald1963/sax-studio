@@ -1501,6 +1501,24 @@
     }
     return m.list;
   }
+  // v41: the loop the running engine plays. While playing it can lag the screen: a nudge waits for the next pass boundary.
+  let engPending = null;
+  let engLoop = null;   // null = follow the screen; else { manual: [a,b] | null, zones: { id: bool } }
+  const engZones = () => (engLoop ? engLoop.zones : state.zones);
+  const engManual = () => (engLoop ? engLoop.manual : manualRange());
+  function zoneRangesForEngine(seq) {
+    if (!engLoop) return zoneRangesFor(seq);
+    if (!seq || !ZONES.some((z) => engLoop.zones[z.id])) return [];
+    let m = zoneMemo.get(seq); if (!m) { m = { sl: zoneSlices(seq), k: '', list: [] }; zoneMemo.set(seq, m); }
+    const k = 'E' + ZONES.map((z) => (engLoop.zones[z.id] ? 1 : 0)).join('');
+    if (m.kE !== k) {
+      m.kE = k; m.listE = ZONES.filter((z) => engLoop.zones[z.id] && m.sl[z.id] && m.sl[z.id].length).map((z) => {
+        const segs = m.sl[z.id];
+        return { id: z.id, label: z.label, segs, seq, r: [Math.min(...segs.map((x) => x[0])), Math.max(...segs.map((x) => x[1]))] };
+      });
+    }
+    return m.listE || [];
+  }
   const zonesNow = () => (state.mode === 'scales' && state.key && state.scaleKind !== 'patterns' ? zoneRangesFor(scaleSequence().all) : []);
   const manualRange = () => (state.loopA !== null && state.loopB !== null
     ? [Math.min(state.loopA, state.loopB), Math.max(state.loopA, state.loopB)] : null);
@@ -1514,6 +1532,7 @@
   // turn, low to high. A zone loop keeps going until Stop, also in a playlist pass (once).
   function makeZoneIterator(once) {
     let zi = 0, off = 0, cnt = 0, curZ = null;
+    const seqOfZ = (Z) => Z[0].seq;
     const pathOf = (z) => { const p = []; z.segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) p.push(i); }); return p; };
     // Where a zone starts when it follows another zone (or itself, next time round): its own first note, unless
     // that repeats the note just played; then a later pattern-group start, chosen so the note after one cycle
@@ -1528,11 +1547,13 @@
       return 0;
     };
     return (Z) => {
-      if (curZ !== Z) { curZ = Z; zi = 0; off = 0; cnt = 0; notePass++; }   // v40
+      const zkey = Z.map((z) => z.id).join(',');
+      if (curZ !== zkey) { if (curZ !== null) notePass++; curZ = zkey; zi = 0; off = 0; cnt = 0; }   // v40 (v41: compare zone ids, not array identity)
       if (zi >= Z.length) zi = 0;
       let path = pathOf(Z[zi]);
       if (cnt >= path.length) {
         notePass++;                                    // v40                       // one cycle of this zone done: on to the next zone
+        if (engPending) { engApplyPending(); if (!zoneRangesForEngine(seqOfZ(Z)).length) return null; }   // v41: a nudged zone becomes a set loop at the boundary
         const prev = Z[zi].seq[path[(off + path.length - 1) % path.length]];
         zi = (zi + 1) % Z.length; cnt = 0;
         path = pathOf(Z[zi]);
@@ -1541,6 +1562,70 @@
       const idx = path[(off + cnt) % path.length]; cnt++;
       return idx;
     };
+  }
+  function engSnapshot() {
+    const man = manualRange();
+    if (!man && zonesTicked()) {
+      const zn = zonesNow();
+      if (zn.length) {
+        const segs = zn.flatMap((z) => z.segs.map((x) => x.slice()));
+        const runs = [];
+        segs.forEach(([x, y]) => { const last = runs[runs.length - 1]; if (last && x <= last[1] + 1) last[1] = Math.max(last[1], y); else runs.push([x, y]); });
+        return { manual: null, zones: { ...state.zones }, zruns: runs, zi: 0 };
+      }
+    }
+    return { manual: man ? man.slice() : null, zones: { ...state.zones } };
+  }
+  // v41: the loop shown on screen / saved as a set loop after nudging a zone: one stretch if the zones make one, else null (split)
+  function zoneSingleRun() {
+    const zn = zonesNow(); if (!zn.length) return null;
+    const segs = zn.flatMap((z) => z.segs.map((x) => x.slice())).sort((p, q) => p[0] - q[0]);
+    const runs = [];
+    segs.forEach(([x, y]) => { const last = runs[runs.length - 1]; if (last && x <= last[1] + 1) last[1] = Math.max(last[1], y); else runs.push([x, y]); });
+    return runs.length === 1 ? runs[0] : null;
+  }
+  function engApplyPending() { if (engPending) { engLoop = engPending; engPending = null; } }
+  // v41: nudge the current set loop (or a ticked zone, which becomes a set loop) by one note
+  // what: 'before' add a note before the start, 'cutStart' drop the first note, 'cutEnd' drop the last note, 'after' add a note after the end
+  // the loop as shown on screen: the set loop, or the outer bounds of the ticked zones
+  function shownLoopBounds() {
+    const man = manualRange();
+    if (man) return man.slice();
+    const zn = zonesNow(); if (!zn.length) return null;
+    const one = zoneSingleRun();
+    if (one) return one.slice();
+    // a zone in two stretches (e.g. Bottom end: the low notes on the way up and again on the way down): use the first stretch
+    const segs = zn.flatMap((z) => z.segs.map((x) => x.slice())).sort((p, q) => p[0] - q[0]);
+    return segs[0].slice();
+  }
+  function nudgeLoop(what) {
+    if (state.mode !== 'scales' || !state.key) return false;
+    const cur = shownLoopBounds(); if (!cur) return false;
+    let [a, b] = cur;
+    const n = scaleSequence().all.length;
+    if (what === 'before') a = Math.max(0, a - 1);
+    else if (what === 'after') b = Math.min(n - 1, b + 1);
+    else if (what === 'cutStart') { if (b - a >= 1) a += 1; }
+    else if (what === 'cutEnd') { if (b - a >= 1) b -= 1; }
+    return setLoopBounds(a, b);
+  }
+  // v41: set the loop to [a, b] (exercise indices), as a normal set loop. While playing, the engine keeps the old loop until the next pass boundary.
+  function setLoopBounds(a, b) {
+    if (state.mode !== 'scales' || !state.key) return false;
+    const n = scaleSequence().all.length;
+    a = Math.max(0, Math.min(n - 1, a)); b = Math.max(0, Math.min(n - 1, b));
+    if (b < a) return false;
+    const playing = isPlaying();
+    if (playing && !engLoop) engLoop = engSnapshot();      // the engine keeps what it was playing until the boundary
+    clearZones();                                          // a zone becomes a set loop with these bounds
+    state.loopA = a; state.loopB = b; state.arm = null; prevLoop = null;
+    if (playing) engPending = engSnapshot(); else { engLoop = null; engPending = null; }
+    updateArmButtons(); updateLoopReadout(); drawLoopOverlay(); updateNudgeButtons();
+    return true;
+  }
+  function updateNudgeButtons() {
+    const has = !!(state.mode === 'scales' && state.key && (manualRange() || zonesNow().length));
+    ['loopAddBeforeBtn', 'loopCutStartBtn', 'loopCutEndBtn', 'loopAddAfterBtn'].forEach((id) => { const el = $(id); if (el) el.disabled = !has; });
   }
   function clearZones() {
     if (!zonesTicked()) return;
@@ -1563,6 +1648,95 @@
       lbl.title = has ? z.hint : (seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to A4' : z.id === 'top' ? 'from A5 up' : 'between F4 and F5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
         : z.label + ': choose a key first, then this loops part of its scale.');
     });
+  }
+  // v41: drag handles on the left and right edges of the loop highlight. They snap to whole notes.
+  const loopDrag = { edge: null, id: null };
+  function displayIndexOfExercise(i, which) {
+    const ov = patternOverlay();
+    if (!ov) return i;
+    const d = ov.map[i];
+    return d == null ? i : d;
+  }
+  function exerciseIndexOfDisplay(j, which) {
+    const ov = patternOverlay();
+    if (!ov) return j;
+    return ovLoopIndex(ov, j, which) ?? j;
+  }
+  function noteBoxFor(displayIdx) {
+    const cands = staveNoteEls.filter((n) => n.seqIndex === displayIdx);
+    for (const n of cands) {
+      if (!n.el && n.lazy && n.lazy.getSVGElement) n.el = n.lazy.getSVGElement();
+      if (n.el) return n;
+    }
+    return null;
+  }
+  function drawLoopHandles(svg) {
+    svg.querySelectorAll('.loop-handle').forEach((n) => n.remove());
+    if (state.mode !== 'scales' || !state.key) return;
+    const bnd = shownLoopBounds(); if (!bnd) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const ctm = svg.getScreenCTM(); const k = ctm && ctm.a ? 1 / ctm.a : 1;   // svg units per screen px
+    const hit = Math.max(24 * k, 10), grip = Math.max(5 * k, 3);
+    [['start', bnd[0]], ['end', bnd[1]]].forEach(([edge, ex]) => {
+      const n = noteBoxFor(displayIndexOfExercise(ex, edge)); if (!n) return;
+      const bb = n.el.getBBox(), box = lineBoxes[n.line] || { y1: bb.y - 20, y2: bb.y + bb.height + 20 };
+      const x = edge === 'start' ? bb.x - 6 : bb.x + bb.width + 6;
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('class', 'loop-handle'); g.dataset.edge = edge;
+      const h = document.createElementNS(NS, 'rect');   // invisible touch target, at least 24 screen px wide
+      h.setAttribute('class', 'loop-handle-hit');
+      h.setAttribute('x', x - hit / 2); h.setAttribute('y', box.y1); h.setAttribute('width', hit); h.setAttribute('height', Math.max(box.y2 - box.y1, 24 * k));
+      const v = document.createElementNS(NS, 'rect');   // the visible grip
+      v.setAttribute('class', 'loop-handle-grip');
+      const gh = Math.min(box.y2 - box.y1, Math.max(26 * k, 14));
+      v.setAttribute('x', x - grip / 2); v.setAttribute('y', (box.y1 + box.y2) / 2 - gh / 2); v.setAttribute('width', grip); v.setAttribute('height', gh); v.setAttribute('rx', grip / 2);
+      const tip = document.createElementNS(NS, 'title'); tip.textContent = edge === 'start' ? 'Drag to move the start of the loop (snaps to a note)' : 'Drag to move the end of the loop (snaps to a note)';
+      g.append(h, v, tip);
+      svg.appendChild(g);
+    });
+  }
+  // nearest displayed note to a pointer position (same system preferred)
+  function nearestNoteToPointer(e) {
+    const svg = $('stave').querySelector('svg'); if (!svg || !staveNoteEls.length) return null;
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    let best = null, bestD = Infinity;
+    staveNoteEls.forEach((n) => {
+      if (!n.el && n.lazy && n.lazy.getSVGElement) n.el = n.lazy.getSVGElement();
+      if (!n.el || n.seqIndex === null) return;
+      const bb = n.el.getBBox(), box = lineBoxes[n.line];
+      const dy = box ? (p.y < box.y1 ? box.y1 - p.y : p.y > box.y2 ? p.y - box.y2 : 0) : 0;
+      const d = Math.abs(p.x - (bb.x + bb.width / 2)) + dy * 4;
+      if (d < bestD) { bestD = d; best = n; }
+    });
+    return best;
+  }
+  function loopDragMove(e) {
+    if (loopDrag.edge === null || e.pointerId !== loopDrag.id) return;
+   
+    const n = nearestNoteToPointer(e); if (!n) return;
+    const cur = shownLoopBounds(); if (!cur) return;
+    let [a, b] = cur;
+    const ex = exerciseIndexOfDisplay(n.seqIndex, loopDrag.edge);
+    if (loopDrag.edge === 'start') a = Math.min(ex, b); else b = Math.max(ex, a);
+    if (a !== cur[0] || b !== cur[1]) setLoopBounds(a, b);
+  }
+  function loopDragEnd(e) {
+    if (loopDrag.edge === null || (e && e.pointerId !== loopDrag.id)) return;
+    loopDrag.edge = null; loopDrag.id = null;
+    document.body.classList.remove('loop-dragging');
+  }
+  function bindLoopHandles() {
+    const st = $('stave');
+    st.addEventListener('pointerdown', (e) => {
+      const g = e.target.closest && e.target.closest('.loop-handle'); if (!g) return;
+      e.preventDefault(); e.stopPropagation();
+      loopDrag.edge = g.dataset.edge; loopDrag.id = e.pointerId;
+      try { st.setPointerCapture(e.pointerId); } catch (err) { /* no capture */ }
+      document.body.classList.add('loop-dragging');
+    }, true);
+    st.addEventListener('pointermove', loopDragMove);
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => st.addEventListener(t, loopDragEnd));
   }
   function drawLoopOverlay() {
     updateZoneUI();
@@ -1621,6 +1795,7 @@
         }
       });
     });
+    drawLoopHandles(svg);   // v41
   }
   let prevLoop = null;
   function setLoopPoint(which, idx) {
@@ -1676,6 +1851,7 @@
     else r.textContent = state.loopMode === 'whole' ? 'Looping the whole exercise'
       : state.loopMode === 'cont' ? `Continuous loop · ${seq.length} notes` : 'No section loop set';
     if (!range && state.loopA === null && dirTxt) r.textContent += dirTxt;
+    updateNudgeButtons();   // v41
   }
 
   // stave clicks: press and hold a note to sustain it; Shift-click (or an armed button) sets loop points
@@ -2007,23 +2183,23 @@
   // Pitch iterator: walks the exercise (or the section loop) forwards, backwards or up-and-down.
   function makeIterator(seq, once = false) {
     const base = makeBaseIterator(seq, once), zit = makeZoneIterator(once);
-    return () => { const Z = zoneRangesFor(seq); return Z.length ? zit(Z) : base(); };
+    return () => { const Z = zoneRangesForEngine(seq); if (Z.length) { const i = zit(Z); if (i !== null) return i; } return base(); };
   }
   function makeBaseIterator(seq, once = false) {
     let pos = null, step = 1, prev = null, ended = false;
     const bounds = () => {
-      const m = manualRange();
+      const m = engManual();
       if (m) {   // v30: a set loop is played as a loop even in a playlist pass (it repeats until Stop)
         const a = Math.max(0, Math.min(m[0], seq.length - 1)), b = Math.max(0, Math.min(m[1], seq.length - 1));
         return { a, b, loop: true };
       }
       if (once) return { a: 0, b: seq.length - 1, loop: false };    // play-through-keys: one pass per key
-      const r = loopRange();
+      const r = engLoop ? null : loopRange();   // v41: with an engine copy, its zones are handled by the zone iterator
       return r ? { a: r[0], b: r[1], loop: true } : { a: 0, b: seq.length - 1, loop: state.loopMode !== 'off' };
     };
     return () => {
       if (ended) return null;
-      const { a, b, loop: looping } = bounds();
+      let { a, b, loop: looping } = bounds();
       const dir = state.direction;
       let cand;
       if (pos === null || pos < a || pos > b) { step = dir === 'rev' ? -1 : 1; cand = dir === 'rev' ? b : a; }
@@ -2033,10 +2209,12 @@
         if (cand < a || cand > b) {
           if (dir === 'pingpong' && b > a) {
             if (step === -1 && looping) notePass++;             // v40: the way back down is a cycle of its own
+            if (step === -1 && looping && engPending) { engApplyPending(); ({ a, b } = bounds()); }   // v41
             if (step === -1 && !looping) { ended = true; return null; }   // one up-and-down pass done
             step = -step; cand = pos + step;                              // turn round without repeating the end note
           } else if (looping) {
             notePass++;                                    // v40: the loop starts again
+            if (engPending) { engApplyPending(); ({ a, b } = bounds()); }   // v41: a nudge takes effect here, at the pass boundary
             cand = step > 0 ? a : b;
             if (seq[cand] === prev && b > a) cand += step;                // never the same pitch twice at the wrap
           } else { ended = true; return null; }
@@ -2355,6 +2533,7 @@
     if (state.mode === 'longtones') return;
     stopPlayback(); stopMetronome();
     playState = 'starting';
+    engLoop = null; engPending = null;   // v41
     setPlayLabel();
     const resumed = ensureAudio();        // started synchronously inside the click/Space gesture
     let sampler = null;
@@ -2518,6 +2697,7 @@
   }
   function stopPlayback() {
     if (!isPlaying()) return;
+    engLoop = null; engPending = null;   // v41
     if (banks.piano) banks.piano.sampler.releaseAll(Tone.immediate());
     markBar(-1);
     playState = 'idle'; state.finishing = false;
@@ -3266,6 +3446,12 @@
   $('loopStartBtn').addEventListener('click', () => { state.arm = state.arm === 'start' ? null : 'start'; updateArmButtons(); });
   $('loopEndBtn').addEventListener('click', () => { state.arm = state.arm === 'end' ? null : 'end'; updateArmButtons(); });
   $('loopClearBtn').addEventListener('click', () => { clearLoop(); clearZones(); updateLoopReadout(); drawLoopOverlay(); });
+  bindLoopHandles();
+  // v41: nudge buttons
+  [['loopAddBeforeBtn', 'before'], ['loopCutStartBtn', 'cutStart'], ['loopCutEndBtn', 'cutEnd'], ['loopAddAfterBtn', 'after']].forEach(([id, what]) => {
+    const el = $(id); if (el) el.addEventListener('click', () => nudgeLoop(what));
+  });
+  updateNudgeButtons();
   ZONES.forEach((z) => { const cb = $('zone_' + z.id); if (cb) cb.addEventListener('change', () => setZone(z.id, cb.checked)); });
   updateZoneUI();
   seg('spellSeg', (v) => { state.spelling = v; refreshAll(); });

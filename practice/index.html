@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tenor Sax Studio – note explorer</title>
-<link rel="stylesheet" href="fonts.css?v=40">
-<link rel="stylesheet" href="style.css?v=40">
+<link rel="stylesheet" href="fonts.css?v=41">
+<link rel="stylesheet" href="style.css?v=41">
 </head>
 <body class="sleeve-a3" data-mode="scales">
 
@@ -661,6 +661,12 @@
         <button id="loopStartBtn" class="pill" title="Then click a note on the stave to start the loop there">Set loop start</button>
         <button id="loopEndBtn" class="pill" title="Then click a note on the stave to end the loop there">Set loop end</button>
         <button id="loopClearBtn" class="pill" title="Remove the loop and play the whole exercise">Clear loop</button>
+        <span class="loop-nudge" role="group" aria-label="Make the loop one note longer or shorter">
+          <button type="button" id="loopAddBeforeBtn" class="pill nudge" disabled title="Add the note just before the loop to the start of the loop">+ note before</button>
+          <button type="button" id="loopCutStartBtn" class="pill nudge" disabled title="Remove the first note of the loop">− from start</button>
+          <button type="button" id="loopCutEndBtn" class="pill nudge" disabled title="Remove the last note of the loop">− from end</button>
+          <button type="button" id="loopAddAfterBtn" class="pill nudge" disabled title="Add the note just after the loop to the end of the loop">+ note after</button>
+        </span>
         <span class="loop-help-wrap"><button type="button" id="loopHelpBtn" class="loop-help-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="loopHelp" title="Show how to loop a few tricky high or low notes">? How to loop tricky notes</button>
           <div id="loopHelp" class="loop-help" role="dialog" aria-label="How to loop tricky notes" hidden>
             <p class="lh-title">Looping the tricky high and low notes</p>
@@ -770,7 +776,7 @@
 <button type="button" id="soundBanner" class="sound-banner">🔇 Click anywhere or press any key to enable sound</button>
 <div id="errBanner" class="err-banner" hidden></div>
 
-<script src="../smooth.js?v=40"></script>
+<script src="../smooth.js?v=41"></script>
 <script src="lib/Tone.js"></script>
 <script src="lib/vexflow.js"></script>
 <script>
@@ -858,11 +864,11 @@
     <div class="ph-body" id="keyChordsBody"></div>
   </div>
 </dialog>
-<script src="app.js?v=40"></script>
-<script src="scale-playlist.js?v=40"></script>
-<script src="intonation.js?v=40"></script>
-<script src="tempo-game.js?v=40"></script>
-<script src="longtones.js?v=40"></script>
+<script src="app.js?v=41"></script>
+<script src="scale-playlist.js?v=41"></script>
+<script src="intonation.js?v=41"></script>
+<script src="tempo-game.js?v=41"></script>
+<script src="longtones.js?v=41"></script>
 <dialog id="helpSheet" class="lp-help help-sheet" aria-labelledby="hsTitle">
   <div class="ch-card">
     <button type="button" class="ch-close" title="Close (Esc)" aria-label="Close">×</button>
@@ -945,8 +951,8 @@ window.__helpSteps = [
   { el: () => document.querySelector('.keys-card'), t: 'The keyboard', x: 'Click a key (or use the computer keys) to hear any note; it shows written and concert names.' },
 ];
 </script>
-<script src="help.js?v=40"></script>
-<script src="bridge.js?v=40"></script>
+<script src="help.js?v=41"></script>
+<script src="bridge.js?v=41"></script>
 
 <script>
   // Side-panel accordions: each header shows the current setting; only one section is open at a time.
