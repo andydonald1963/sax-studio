@@ -1422,12 +1422,15 @@
   // turns the way the pattern does. Stretches start and end on pattern-group boundaries, and the joins (between the
   // stretches and back to the start) follow the note the exercise would play next, so no note is doubled.
   const ZONE_PITCH = { bottom: { lo: -Infinity, hi: 69 }, brk: { lo: 65, hi: 77 }, top: { lo: 81, hi: Infinity } };
-  // v42: the three presets are one musical chunk each, about 2 bars (8 crotchets) long, in whole pattern groups.
-  // Bottom end: the bottom turnaround. When the exercise wraps (Continuous) it is the end of the way down straight
-  // into the start of the way up: two segments [[tail, n-1], [0, head]] in playing order, drawn as one loop.
-  // Otherwise it is one stretch around the lowest note where the way down turns back up to the root.
-  // Top end: one stretch around the top turnaround, about 1 bar up into the top and 1 bar coming down.
-  // The break: one stretch through F4–F5 on the way up only.
+  // v44: the three presets are one musical chunk each, normally 2 bars (3 or 4 if 2 will not do), in whole pattern groups,
+  // starting on a group start. Every loop is checked against the exercise itself, note by note:
+  //  • the loop holds the true lowest (Bottom end) or highest (Top end) note anywhere in the rendered exercise;
+  //  • every step inside it is two neighbouring notes of the exercise;
+  //  • every seam (the end of one stretch into the start of the next, and the last note back into the first) is a step the
+  //    exercise itself plays at that point: the same place in the group, the same direction, the same number of scale
+  //    steps (a scale step for Straight, the pattern's own interval for 3rds, 4ths …), and never the same pitch twice.
+  // A wrap from the end of the exercise to its start is only built where the two truly connect (Continuous, or where the
+  // closing note after the lowest note repeats the first note).
   function noteBeatLength() {
     const [, R] = rhythmOf();
     const slots = cellSlots(R);
@@ -1440,74 +1443,135 @@
     const k = Math.max(1, Math.round(beats / (noteBeatLength() * L)));
     return k * L;
   }
+  // What the exercise itself plays between neighbouring notes: (place in the group, direction, scale steps moved).
+  const seqInfoMemo = new WeakMap();
+  function seqInfo(seq) {
+    let m = seqInfoMemo.get(seq); if (m) return m;
+    const n = seq.length, L = Math.max(1, seq.zL || 1), off = (((seq.zOff || 0) % L) + L) % L, up = Math.max(1, Math.min(n, seq.zUp || n));
+    const uniq = [...new Set(Array.from(seq))].sort((x, y) => x - y), rank = new Map(uniq.map((v, i) => [v, i]));
+    const pos = (i) => (((i - off) % L) + L) % L;
+    const dir = (i) => (seq.dirs && seq.dirs[i] ? Math.sign(seq.dirs[i]) : (i < up ? 1 : -1));
+    const sig = (e, s) => pos(e) + '|' + dir(e) + '|' + (rank.get(seq[s]) - rank.get(seq[e]));
+    const set = new Set();
+    for (let i = 0; i + 1 < n; i++) set.add(sig(i, i + 1));
+    if (seq.zCyc && n > 1) set.add(sig(n - 1, 0));
+    m = { n, L, off, up, pos, dir, sig, set, cyc: !!seq.zCyc };
+    // may the loop go from note e straight to note s? (a natural neighbour, or a step the exercise itself plays here)
+    m.seamOK = (e, s) => {
+      if (e < 0 || s < 0 || e >= n || s >= n) return false;
+      if (seq[e] === seq[s]) return false;
+      if (pos(e) !== L - 1 || pos(s) !== 0) return false;
+      if (s === e + 1 || (m.cyc && e === n - 1 && s === 0)) return true;
+      return set.has(sig(e, s));
+    };
+    seqInfoMemo.set(seq, m); return m;
+  }
+  // every stretch starts on a group start and ends on a group end, and every seam (including the wrap round to the start) is a step the exercise plays
+  function loopSeamsOK(seq, segs) {
+    if (!segs || !segs.length) return false;
+    const I = seqInfo(seq);
+    for (let k = 0; k < segs.length; k++) {
+      const [a, b] = segs[k]; if (b < a || I.pos(a) !== 0 || I.pos(b) !== I.L - 1) return false;
+      const [a2] = segs[(k + 1) % segs.length], e = b;
+      if (segs.length === 1 && a === 0 && e === I.n - 1 && I.cyc) continue;
+      if (!I.seamOK(e, a2)) return false;
+    }
+    return true;
+  }
   function zonePlan(seq, L, off, Z) {
     const n = seq.length; if (!n) return null;
-    L = Math.max(1, L || 1); off = ((off || 0) % L + L) % L;
-    const cyc = !!seq.zCyc;
-    const up = Math.max(1, Math.min(n, seq.zUp || n));
-    const md = (x) => ((x % L) + L) % L;
-    const gS = (i) => i - md(i - off);                    // start of the pattern group containing i
-    const gE = (i) => gS(i) + L - 1;                      // end of that group
+    const I = seqInfo(seq); L = I.L; off = I.off;
+    const up = I.up;
     const bar = chunkNotes(1);                            // notes in one bar (whole groups)
-    const clampSeg = (a, b) => [Math.max(0, a), Math.min(n - 1, b)];
-    let P = 0; for (let i = 1; i < n; i++) if (seq[i] > seq[P]) P = i;
-    const mn = Math.min(...seq);
-    if (Z.kind === 'bottom') {
-      if (cyc) {
-        // Continuous: the end of the way down (whole groups ending on the last note) then the start of the way up
-        let tail = bar; if (md(n - off) !== 0) tail = bar;   // groups are counted back from the end when n is off-grid
-        if (2 * bar >= n) return [[0, n - 1]];
-        const t0 = n - bar;
-        return [[t0, n - 1], [0, bar - 1]];
+    const mn = Math.min(...seq), mx = Math.max(...seq);
+    const isEx = (i) => seq[i] === (Z.kind === 'bottom' ? mn : mx);
+    // series of the first pitch of each group, round the loop: how many times it turns (a clean round trip turns twice)
+    const turns = (segs) => {
+      const cyc = []; segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) if (I.pos(i) === 0) cyc.push(seq[i]); });
+      let t = 0; const m = cyc.length;
+      for (let q = 0; q < m; q++) { const d1 = cyc[q] - cyc[(q + m - 1) % m], d2 = cyc[(q + 1) % m] - cyc[q]; if (d1 * d2 < 0) t++; }
+      return t;
+    };
+    const pathLen = (segs) => segs.reduce((t, [a, b]) => t + b - a + 1, 0);
+    const holds = (segs) => segs.some(([a, b]) => { for (let i = a; i <= b; i++) if (isEx(i)) return true; return false; });
+    const centre = (segs) => {                            // how far the extreme note is from the middle of the loop, in notes
+      const m = pathLen(segs); let best = Infinity, q = 0;
+      segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) { if (isEx(i)) best = Math.min(best, Math.abs(q - (m - 1) / 2)); q++; } });
+      return best;
+    };
+    // loop lengths to try, in notes: 2 bars, then 3, then 4; only if none of those has a seamless loop, any whole number of beats
+    // (6 to 16 beats, nearest 8 first) so that the loop still starts on a beat and holds whole groups
+    const nb = noteBeatLength();
+    const sizesFor = (min1) => {
+      const out = [2 * bar, 3 * bar, 4 * bar];
+      const extra = []; for (let g = 1; g * L < n; g++) { const T = g * L, beats = T * nb; if (Math.abs(beats - Math.round(beats)) < 1e-6 && beats >= (min1 || 6) - 1e-6 && beats <= 16 + 1e-6 && !out.includes(T)) extra.push(T); }
+      extra.sort((x, y) => Math.abs(x * nb - 8) - Math.abs(y * nb - 8) || x - y);
+      return out.concat(extra);
+    };
+    if (Z.kind === 'bottom' || Z.kind === 'top') {
+      for (const T of sizesFor()) {
+        if (T >= n) continue;
+        const found = [];
+        // one stretch of the exercise
+        for (let a = (off % L); a + T - 1 <= n - 1; a += L) {
+          const segs = [[a, a + T - 1]];
+          if (holds(segs) && loopSeamsOK(seq, segs)) found.push(segs);
+        }
+        // Bottom end only: the way down ends and the way up begins again at a step the exercise itself plays there
+        // (Continuous: the last note into the first; Repeat off: the lowest note, then the climb from the start, skipping a closing note that repeats the first)
+        if (Z.kind === 'bottom') for (let e = (off + L - 1) % L; e <= n - 1; e += L) {
+          if (e < up) continue;
+          for (let s0 = off % L; s0 < up; s0 += L) {
+            if (!I.seamOK(e, s0)) continue;
+            for (let t1 = L; t1 <= T - L; t1 += L) {
+              const a1 = e - t1 + 1, b2 = s0 + (T - t1) - 1; if (a1 < up || b2 >= up || b2 >= n) continue;
+              const segs = [[a1, e], [s0, b2]];
+              if (holds(segs) && loopSeamsOK(seq, segs)) found.push(segs);
+            }
+          }
+        }
+        if (found.length) {
+          const skipped = (g) => (g.length === 2 ? g[1][0] + (n - 1 - g[0][1]) : 0);
+          found.sort((x, y) => (turns(x) - turns(y)) || (centre(x) - centre(y)) || (skipped(x) - skipped(y)) || (Math.abs(x[0][1] - x[0][0] + 1 - T / 2) - Math.abs(y[0][1] - y[0][0] + 1 - T / 2)) || (y[0][0] - x[0][0]));
+          return found[0];
+        }
       }
-      // Repeat off: the same closed round trip as Continuous. The exercise ends with the way down to the lowest note and a
-      // short climb to the root; the loop is the end of the way down (up to the note before that closing lowest note)
-      // followed by the first bar of the way up, so its last note leads straight back into its first.
-      let lo = -1; for (let i = up; i < n; i++) if (seq[i] === mn) lo = i;
-      if (lo > 0) {
-        let nn = lo; if (md(nn - off) !== 0) nn = gS(nn);       // the way down ends on a group end
-        if (nn > 2 * bar) return [[nn - bar, nn - 1], [0, bar - 1]];
-        if (nn >= 2 * L) return [[0, nn - 1]];
+      return null;
+    }
+    // the break: way up through F4–F5 and the matching way down, each 2 bars (whole groups, holding as many of the F4–F5 notes as possible)
+    const inB = (i) => seq[i] >= Z.lo && seq[i] <= Z.hi;
+    let best = null, half = 2 * bar;
+    for (const H of sizesFor()) {
+      half = H;
+      for (let a = (off % L); a + half - 1 < up; a += L) {
+        for (let c = up + ((((off - up) % L) + L) % L); c + half - 1 <= n - 1; c += L) {
+          const b = a + half - 1, d = c + half - 1;
+          if (!I.seamOK(b, c) || !I.seamOK(d, a)) continue;
+          let cnt = 0; for (let i = a; i <= b; i++) if (inB(i)) cnt++; for (let i = c; i <= d; i++) if (inB(i)) cnt++;
+          const segs = [[a, b], [c, d]];
+          const sc = [-cnt, turns(segs), a];
+          if (!best || sc[0] < best.sc[0] || (sc[0] === best.sc[0] && (sc[1] < best.sc[1] || (sc[1] === best.sc[1] && sc[2] < best.sc[2])))) best = { segs, sc };
+        }
       }
-      if (lo < 0) for (let i = 0; i < n; i++) if (seq[i] === mn) { lo = i; break; }
-      const total = 2 * bar;
-      let b = Math.min(n - 1, gE(lo) + bar);
-      if (md(b + 1 - off) !== 0) b = gS(b) - 1;
-      if (b < lo) b = Math.min(n - 1, gE(lo));
-      let a = b - total + 1;
-      if (a < 0) { a = 0; b = Math.min(n - 1, total - 1); }
-      if (a > lo) a = gS(lo);
-      return [clampSeg(a, b)];
+      if (best) return best.segs;
     }
-    if (Z.kind === 'top') {
-      let a = gS(P - bar + 1), b = gE(P + bar);
-      if (a < 0) a = 0;
-      if (b > n - 1) { b = n - 1; a = Math.max(0, Math.min(a, gS(b - 2 * bar + 1))); }
-      return [clampSeg(a, b)];
+    half = 2 * bar;
+    // v44: no matching way up and way down: one stretch of the exercise whose end leads back into its start by a step the exercise plays
+    // (it may run over a turn of the exercise), with at least two break notes in it
+    for (const T of sizesFor()) {
+      if (T >= n) continue;
+      let pick = null, pc = 0;
+      for (let a = (off % L); a + T - 1 <= n - 1; a += L) {
+        let cnt = 0; for (let i = a; i <= a + T - 1; i++) if (inB(i)) cnt++;
+        if (cnt >= 2 && cnt > pc && I.seamOK(a + T - 1, a)) { pc = cnt; pick = [[a, a + T - 1]]; }
+      }
+      if (pick) return pick;
     }
-    // the break: v43 a closed round trip. The way up through F4–F5 (whole groups, 2 bars, holding as many of the F4–F5 notes
-    // as possible) and the matching way down, chosen so that the top of the way up leads into the top of the way down and the
-    // bottom of the way down leads back into the bottom of the way up by a scale step: no jump, no doubled note.
-    const inB = (i) => i >= 0 && i < up && seq[i] >= Z.lo && seq[i] <= Z.hi;
-    const total = 2 * bar;
-    let best = null;
-    for (let a = gS(0); a + total - 1 < up; a += L) {
-      const b = a + total - 1;
-      let c = 0; for (let i = a; i <= b; i++) if (inB(i)) c++;
-      if (!best || c > best.c) best = { a, b, c };
-    }
-    if (!best) return [[0, up - 1]];                        // short exercise: the whole way up
-    let dEnd = n - 1;
-    if (!cyc) { let lo = -1; for (let i = up; i < n; i++) if (seq[i] === mn) lo = i; if (lo > 0) dEnd = lo; }
-    let dn = null;
-    for (let c = gS(up); c + total - 1 <= dEnd; c += L) {
-      if (c < up) continue;
-      const d = c + total - 1;
-      const s1 = Math.abs(seq[c] - seq[best.b]), s2 = Math.abs(seq[best.a] - seq[d]);
-      const score = (s1 > 3 ? 1000 : 0) + (s2 > 3 ? 1000 : 0) + (s1 === 0 ? 20 : 0) + (s2 === 0 ? 20 : 0) + s1 + s2;
-      if (!dn || score < dn.score) dn = { c, d, score };
-    }
-    return dn ? [[best.a, best.b], [dn.c, dn.d]] : [[best.a, best.b]];
+    if (up < n) return null;                              // an exercise that goes up and down has no loop here that comes back seamlessly
+    // no way down to pair it with (an up-only exercise): the way up alone
+    let a0 = null, cb = -1;
+    for (let a = (off % L); a + half - 1 < up; a += L) { let cnt = 0; for (let i = a; i <= a + half - 1; i++) if (inB(i)) cnt++; if (cnt > cb) { cb = cnt; a0 = a; } }
+    return a0 !== null ? [[a0, a0 + half - 1]] : null;
   }
   // For each zone: the stretches [[a, b], …] of seq it loops (null when the zone has no notes in this exercise).
   function zoneSlices(seq) {
@@ -1679,7 +1743,7 @@
     if (zn.length) return { segs: zn.flatMap((z) => z.segs.map((x) => x.slice())), from: zn.length === 1 ? zn[0].label : null, custom: false, zones: zn.map((z) => z.label) };
     return null;
   }
-  const isWrapSegs = (segs, n) => segs.length === 2 && segs[1][0] === 0 && segs[0][0] > segs[1][1];   // v43: the way down, then back to the start of the way up (the way down need not reach the very last note)
+  const isWrapSegs = (segs, n) => segs.length === 2 && segs[1][1] < segs[0][0];   // v44: the way down, then round to the (earlier) way up: the head lies before the tail
   // positions along the loop, 0 .. total-1 in playing order
   function segPath(segs) { const p = []; segs.forEach(([a, b], k) => { for (let i = a; i <= b; i++) p.push({ i, k }); }); return p; }
   function pathToSegs(path) {
@@ -1723,15 +1787,11 @@
     const out = []; ov.map.forEach((d, i) => { if (d === j) out.push(i); });
     return out.length ? out : [];
   }
-  // v43: is this loop a closed round trip? The notes at its two ends are a scale step apart or the same pitch, and its lowest or
-  // highest note is inside it (not in the first or last pattern group), so it turns round and comes back.
+  // v44: a loop counts as a round trip when every stretch is whole groups, every seam is a step the exercise itself plays
+  // (see zonePlan) and it is at least three groups long. Editing such a loop mirrors every change at the other end.
   function isRoundTrip(S, segs, L) {
-    const p = []; segs.forEach(([a, b]) => { for (let i = a; i <= b; i++) p.push(i); });
-    const m = p.length; if (m < 3 * L) return false;
-    if (Math.abs(S[p[m - 1]] - S[p[0]]) > 4) return false;
-    let mn = Infinity, mx = -Infinity; p.forEach((i) => { mn = Math.min(mn, S[i]); mx = Math.max(mx, S[i]); });
-    for (let q = L; q <= m - 1 - L; q++) if (S[p[q]] === mn || S[p[q]] === mx) return true;
-    return false;
+    const m = segs.reduce((t, [a, b]) => t + b - a + 1, 0);
+    return m >= 3 * L && loopSeamsOK(S, segs);
   }
   // Returns true if the click edited the loop; false = let the normal "hear it" behaviour happen.
   function loopClickEdit(displayIdx) {
@@ -1743,63 +1803,59 @@
     const path = segPath(segs);
     const posOf = (x) => path.findIndex((q) => q.i === x);
     const inLoop = (x) => posOf(x) >= 0;
-    // v43: a round trip (its last note leads straight back into its first, with a turn inside) stays a round trip: every
-    // edit at one end is mirrored at the other, so the two ends are always matching notes and the join never doubles or jumps.
+    // v44: a round trip stays a round trip. Every edit at one end is mirrored at the other, by the number of whole groups that
+    // keeps every seam a step the exercise itself plays (usually the same number), so a seam never doubles a note or jumps.
     const fromLbl = cur.from || (cur.zones && cur.zones.length === 1 ? cur.zones[0] : null);
     const L = Math.max(1, seq.zL || 1), offG = ((seq.zOff || 0) % L + L) % L;
     const gS = (i) => i - ((((i - offG) % L) + L) % L), gE = (i) => gS(i) + L - 1;
     if (isRoundTrip(seq, segs, L)) {
       const m = path.length, first = segs[0][0], last = segs[segs.length - 1][1];
-      for (const x of cands) {                              // click on an end group: drop it here and the matching one at the other end
+      const wrapRT = isWrapSegs(segs, n), twoRT = segs.length === 2 && !wrapRT;
+      const lenOf = (sg) => sg.reduce((t, [a, b]) => t + b - a + 1, 0);
+      const finish = (sg) => { const mg = mergeSegs(sg.map((q) => q.slice()), n); return lenOf(mg) >= 3 * L && loopSeamsOK(seq, mg) ? setCustomSegs(mg, fromLbl) : false; };
+      // amounts (in groups) to try at the other end: the same as at the clicked end, then one more, one less, two more …
+      const order = (g, max) => { const out = [g]; for (let d = 1; d <= max; d++) { out.push(g + d); out.push(g - d); } return out.filter((x) => x >= 1 && x <= max); };
+      const l0 = twoRT ? segs[0][1] - segs[0][0] + 1 : 0, l1 = twoRT ? segs[1][1] - segs[1][0] + 1 : 0;
+      // 1) click an end group: drop it here and one at the other end
+      for (const x of cands) {
         const p = posOf(x); if (p < 0) continue;
-        if (p < L || p >= m - L) return setCustomSegs(pathToSegs(path.slice(L, m - L)), fromLbl);
-      }
-      const twoRT = segs.length === 2 && !isWrapSegs(segs, n);   // way up + way down: the turn is the gap between them
-      if (twoRT) {
-        const l0 = segs[0][1] - segs[0][0] + 1, l1 = segs[1][1] - segs[1][0] + 1;
-        for (const x of cands) {                            // an end group beside the turn: drop it and the matching one on the other side
-          const p = posOf(x); if (p < 0 || l0 <= L || l1 <= L) continue;
-          if ((p >= l0 - L && p < l0) || (p >= l0 && p < l0 + L)) return setCustomSegs(pathToSegs(path.slice(0, l0 - L).concat(path.slice(l0 + L))), fromLbl);
+        const maxG = Math.floor((m - L) / L);
+        if (p < L) { for (const kb of order(1, maxG)) if (finish(pathToSegs(path.slice(L, m - kb * L)))) return true; return false; }
+        if (p >= m - L) { for (const ka of order(1, maxG)) if (finish(pathToSegs(path.slice(ka * L, m - L)))) return true; return false; }
+        if (twoRT && l0 > L && l1 > L) {
+          if (p >= l0 - L && p < l0) { for (const kb of order(1, Math.floor((l1 - 1) / L))) if (finish(pathToSegs(path.slice(0, l0 - L).concat(path.slice(l0 + kb * L))))) return true; return false; }
+          if (p >= l0 && p < l0 + L) { for (const ka of order(1, Math.floor((l0 - 1) / L))) if (finish(pathToSegs(path.slice(0, l0 - ka * L).concat(path.slice(l0 + L))))) return true; return false; }
         }
       }
       if (cands.some(inLoop)) return false;                 // middle: just hear it
-      if (twoRT) {
-        const b0 = segs[0][1], a1 = segs[1][0]; let g = null;
-        for (const x of cands) if (x > b0 && x < a1) { const d0 = x - b0, d1 = a1 - x; const c = d0 <= d1 ? { d: d0, k: gE(x) - b0 } : { d: d1, k: a1 - gS(x) }; if (!g || c.d < g.d) g = c; }
-        if (g) {                                            // past the turn: one more note on each side of it
-          let k = Math.min(g.k, a1 - b0 - 1); if (L > 1) k -= k % L;
-          if (k <= 0) return false;
-          const ns = segs.map((q) => q.slice()); ns[0][1] += k; ns[1][0] -= k;
-          return setCustomSegs(ns, fromLbl);
-        }
-      }
-      const wrapRT = isWrapSegs(segs, n), lastSegStart = segs[0][0];
+      // 2) click a note outside: take it in at this end, and the matching number of groups at the other end
       let best = null;
       for (const x of cands) {
-        if (wrapRT && x > segs[0][1]) continue;             // past the turn: nothing to extend
-        let d = null, side;
-        if (x < first) { d = first - x; side = 'before'; }
-        if (x > last && (!wrapRT || x < lastSegStart)) { const d2 = x - last; if (d === null || d2 < d) { d = d2; side = 'after'; } }
-        if (d !== null && (!best || d < best.d)) best = { d, side, x };
+        if (wrapRT) { if (x > last && x < first) { const d1 = first - x, d2 = x - last; const c = d1 <= d2 ? { d: d1, side: 'before', x } : { d: d2, side: 'after', x }; if (!best || c.d < best.d) best = c; } continue; }
+        if (twoRT && x > segs[0][1] && x < segs[1][0]) {   // in the gap at the turn: the way up and the way down grow towards each other
+          const d1 = x - segs[0][1], d2 = segs[1][0] - x; const c = d1 <= d2 ? { d: d1, side: 'turnUp', x } : { d: d2, side: 'turnDown', x }; if (!best || c.d < best.d) best = c; continue;
+        }
+        if (x < first) { const c = { d: first - x, side: 'before', x }; if (!best || c.d < best.d) best = c; }
+        if (x > last) { const c = { d: x - last, side: 'after', x }; if (!best || c.d < best.d) best = c; }
       }
       if (!best) return false;
-      // the clicked side moves just far enough to take in the clicked note; the other end moves by the same amount, or by the
-      // nearest whole number of groups that keeps the two ends matching notes (a scale step apart, or the same pitch)
-      const kWant = best.side === 'before' ? first - gS(best.x) : gE(best.x) - last;
-      const kClick = best.side === 'before' ? Math.min(kWant, first) : Math.min(kWant, n - 1 - last);
-      const kEnd = best.side === 'before' ? n - 1 - last : first;       // how far the other end can move
-      if (kClick <= 0 || kEnd <= 0) return false;
-      const ends = (kb, ka) => Math.abs(seq[first - kb] - seq[last + ka]) <= 4;
-      let kOther = 0;
-      for (let t = 0; t <= Math.max(kClick, kEnd) && !kOther; t += L)
-        for (const c of (t ? [kClick - t, kClick + t] : [kClick])) {
-          if (c <= 0 || c > kEnd || c % L) continue;
-          if (best.side === 'before' ? ends(kClick, c) : ends(c, kClick)) { kOther = c; break; }
+      const ns0 = segs.map((q) => q.slice());
+      if (best.side === 'before') {
+        const kc = Math.min(Math.ceil((first - gS(best.x)) / L), Math.floor(first / L)); if (kc < 1) return false;
+        for (const ke of order(kc, Math.floor((n - 1 - last) / L))) { const ns = ns0.map((q) => q.slice()); ns[0][0] -= kc * L; ns[ns.length - 1][1] += ke * L; if (finish(ns)) return true; }
+      } else if (best.side === 'after') {
+        const kc = Math.min(Math.ceil((gE(best.x) - last) / L), Math.floor((n - 1 - last) / L)); if (kc < 1) return false;
+        for (const ka of order(kc, Math.floor(first / L))) { const ns = ns0.map((q) => q.slice()); ns[ns.length - 1][1] += kc * L; ns[0][0] -= ka * L; if (finish(ns)) return true; }
+      } else {
+        const gap = segs[1][0] - segs[0][1] - 1;
+        const kc = Math.min(best.side === 'turnUp' ? Math.ceil((gE(best.x) - segs[0][1]) / L) : Math.ceil((segs[1][0] - gS(best.x)) / L), Math.floor(gap / L)); if (kc < 1) return false;
+        for (const ko of order(kc, Math.floor(gap / L))) {
+          const ns = ns0.map((q) => q.slice());
+          if (best.side === 'turnUp') { ns[0][1] += kc * L; ns[1][0] -= ko * L; } else { ns[1][0] -= kc * L; ns[0][1] += ko * L; }
+          if (finish(ns)) return true;
         }
-      if (!kOther) return false;                           // no matching pair of notes: leave the loop as it is
-      const ns = segs.map((q) => q.slice());
-      if (best.side === 'before') { ns[0][0] -= kClick; ns[ns.length - 1][1] += kOther; } else { ns[0][0] -= kOther; ns[ns.length - 1][1] += kClick; }
-      return setCustomSegs(ns, fromLbl);
+      }
+      return false;                                         // no matching pair of notes: leave the loop as it is
     }
     // 1) an end note of a stretch: remove it (keep at least 1 note)
     for (const x of cands) {
@@ -1864,7 +1920,8 @@
       const has = !!sl[z.id];
       cb.disabled = !has; cb.checked = has && !!state.zones[z.id];
       lbl.classList.toggle('off', !has);
-      lbl.title = has ? z.hint : (seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to A4' : z.id === 'top' ? 'from A5 up' : 'between F4 and F5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
+      const inRange = !!seq && Array.from(seq).some((m) => m >= ZONE_PITCH[z.id].lo && m <= ZONE_PITCH[z.id].hi);
+      lbl.title = has ? z.hint : (seq && inRange ? z.label + ': this exercise has no seamless way round it (every loop through it would need a jump or a repeated note), so there is nothing to loop here. Try Continuous, or untick Start on root note.' : seq ? z.label + ': this key has no notes ' + (z.id === 'bottom' ? 'up to A4' : z.id === 'top' ? 'from A5 up' : 'between F4 and F5') + ' in the range, so there is nothing to loop here. Your tick is kept for other keys.'
         : z.label + ': choose a key first, then this loops part of its scale.');
     });
   }
@@ -1963,12 +2020,12 @@
     const head = el.querySelector('.vf-notehead') || el;
     const r = head.getBoundingClientRect();
     const m = svg.getScreenCTM();
-    if (!m || !m.a || !r.width) { const bb = head.getBBox(); return { x1: bb.x, x2: bb.x + bb.width }; }
+    if (!m || !m.a || !r.width) { const bb = head.getBBox(); return { x1: bb.x, x2: bb.x + bb.width, y1: bb.y, y2: bb.y + bb.height }; }
     const inv = m.inverse();
     const p1 = svg.createSVGPoint(); p1.x = r.left; p1.y = r.top;
     const p2 = svg.createSVGPoint(); p2.x = r.right; p2.y = r.bottom;
     const a = p1.matrixTransform(inv), b = p2.matrixTransform(inv);
-    return { x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x) };
+    return { x1: Math.min(a.x, b.x), x2: Math.max(a.x, b.x), y1: Math.min(a.y, b.y), y2: Math.max(a.y, b.y) };
   }
   function loopPadUnits(svg) {
     const m = svg.getScreenCTM();
@@ -2023,8 +2080,9 @@
         if (!n.el || n.seqIndex === null || n.seqIndex < range[0] || n.seqIndex > range[1]) return;
         if (n.seqIndex === range[0] || n.seqIndex === range[1]) n.el.classList.add('loop-edge');
         const bb = noteheadUserBox(svg, n.el);          // v42: the notehead itself, in the svg's own units
-        const cur = byLine.get(n.line) || { x1: Infinity, x2: -Infinity };
+        const cur = byLine.get(n.line) || { x1: Infinity, x2: -Infinity, y1: Infinity, y2: -Infinity };
         cur.x1 = Math.min(cur.x1, bb.x1); cur.x2 = Math.max(cur.x2, bb.x2);
+        cur.y1 = Math.min(cur.y1, bb.y1); cur.y2 = Math.max(cur.y2, bb.y2);   // v44: the box always reaches the highest and lowest lit notehead
         byLine.set(n.line, cur);
       });
       if (!byLine.size) return;
@@ -2034,8 +2092,17 @@
         const box = lineBoxes[line];
         const rect = document.createElementNS(NS, 'rect');
         rect.setAttribute('class', 'loop-region');
-        rect.setAttribute('x', b.x1 - pad); rect.setAttribute('y', box.y1);
-        rect.setAttribute('width', b.x2 - b.x1 + 2 * pad); rect.setAttribute('height', box.y2 - box.y1);
+        // v44: the padding never reaches a neighbouring notehead that is not in the loop (it stops half way across the gap)
+        let lx = b.x1 - pad, rx = b.x2 + pad;
+        staveNoteEls.forEach((n) => {
+          if (!n.el || n.line !== line || n.seqIndex === null || (n.seqIndex >= range[0] && n.seqIndex <= range[1])) return;
+          const nb = noteheadUserBox(svg, n.el);
+          if (nb.x2 <= b.x1 + 0.5) lx = Math.max(lx, Math.min(b.x1, (nb.x2 + b.x1) / 2));
+          else if (nb.x1 >= b.x2 - 0.5) rx = Math.min(rx, Math.max(b.x2, (nb.x1 + b.x2) / 2));
+        });
+        const ry1 = Math.min(box.y1, b.y1 - 6), ry2 = Math.max(box.y2, b.y2 + 6);
+        rect.setAttribute('x', lx); rect.setAttribute('y', ry1);
+        rect.setAttribute('width', rx - lx); rect.setAttribute('height', ry2 - ry1);
         rect.setAttribute('rx', 8);
         svg.insertBefore(rect, svg.firstChild);
         if (line === firstLine) {
